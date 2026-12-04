@@ -1566,9 +1566,9 @@ function pushEntryRemote(entry){
 // الحذف بقى "علامة حذف" (بدل المسح الفعلي) عشان باقي الأجهزة تعرف إن القيد اتحذف من غير ما تقرا كل القيود
 function removeEntryRemote(id){
   const tomb = {id:id, deleted:true, updatedAt:Date.now()};
-  FIRESTORE_ENTRIES.doc(String(id)).set(tomb, {merge:true}).catch(e=>{
+  const mainWrite = FIRESTORE_ENTRIES.doc(String(id)).set(tomb, {merge:true}).then(()=>({ok:true}), e=>{
     console.warn('تعذر حذف القيد أونلاين', e);
-    showToast('تعذر حذف القيد من السيرفر (' + ((e && e.code) || 'خطأ') + ') — ممكن يرجع لما تفتح النظام تاني', true);
+    return {ok:false, code:(e && e.code) || 'خطأ'};
   });
   // [إصلاح] لو نفس القيد متخزن تحت اسم مستند مختلف عن رقمه، نعلّمه محذوف كمان (وإلا كان بيرجع)
   FIRESTORE_ENTRIES.where('id','==',id).get().then(snap=>{
@@ -1576,6 +1576,7 @@ function removeEntryRemote(id){
     if(!extra.length) return;
     const b = db.batch(); extra.forEach(d=>b.set(d.ref, tomb, {merge:true})); return b.commit();
   }).catch(e=>console.warn('تعذر فحص نسخ القيد المكررة', e));
+  return mainWrite;
 }
 async function pushEntriesBatchRemote(list){
   const now = Date.now();
@@ -2434,13 +2435,25 @@ function saveEntry(){
   if(!subAccountCode) showToast('تم ترحيل القيد — تنبيه: لسه مكتبتش حاجة في البند الفرعي', true);
 }
 
+function entryIdArg(id){ return /^\d+$/.test(String(id)) ? String(id) : "'" + String(id).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;') + "'"; }
 function deleteEntry(id){
   if(!confirm('هل تريد حذف هذا القيد؟')) return;
   // [إصلاح] مقارنة الرقم كنص: لو رقم القيد متخزن كنص ("9") مش رقم (9) الحذف والتعديل كانوا بيفشلوا
   const _ent = entries.find(e=>String(e.id)===String(id));
   entries = entries.filter(e=>String(e.id)!==String(id));
-  renderAll();
-  removeEntryRemote(_ent ? _ent.id : id);
+  // [إصلاح] الحذف من السيرفر بيتبعت الأول، وأي خطأ في رسم الصفحات مايوقفوش (كان ممكن يخلي القيد يفضل على السيرفر ويرجع)
+  const _res = removeEntryRemote(_ent ? _ent.id : id);
+  try{ renderAll(); }catch(err){ console.warn('خطأ في تحديث الشاشة بعد الحذف', err); }
+  const _lbl = _ent && _ent.no ? ' ' + _ent.no : '';
+  Promise.resolve(_res).then(r=>{
+    if(r && r.ok === false){
+      // السيرفر رفض الحذف: نرجّع القيد على الشاشة بدل ما يختفي ويرجع لوحده بعدين
+      if(_ent && !entries.some(e=>String(e.id)===String(_ent.id))){ entries.push(_ent); try{ renderAll(); }catch(err){} }
+      showToast('فشل حذف القيد' + _lbl + ' من السيرفر (' + r.code + ')' + (r.code==='permission-denied' ? ' — صلاحيات قاعدة البيانات (Firestore Rules) مش مسمحة بالكتابة' : ''), true);
+    } else {
+      showToast(navigator.onLine === false ? 'اتحذف القيد' + _lbl + ' على الجهاز — هيتزامن لما النت يرجع' : 'تم حذف القيد' + _lbl);
+    }
+  });
 }
 
 function deleteAllEntries(){
@@ -2581,7 +2594,7 @@ function renderJournal(){
       <td>${ccTxt}</td>
       <td class="num debit">${fmt(e.amount)}</td>
       <td class="num credit">${fmt(e.amount)}</td>
-      <td style="white-space:nowrap"><button class="btn-edit-text" onclick="openEntryModal(${e.id})">تعديل</button> <button class="btn-danger-text" onclick="deleteEntry(${e.id})">حذف</button>${e.image?`<div><button class="btn-edit-text" onclick="viewEntryImage(${e.id})">📎 عرض المرفق</button></div>`:''}</td>`;
+      <td style="white-space:nowrap"><button class="btn-edit-text" onclick="openEntryModal(${e.id})">تعديل</button> <button class="btn-danger-text" onclick="deleteEntry(${entryIdArg(e.id)})">حذف</button>${e.image?`<div><button class="btn-edit-text" onclick="viewEntryImage(${e.id})">📎 عرض المرفق</button></div>`:''}</td>`;
     tbody.appendChild(tr);
   });
 }
@@ -5085,7 +5098,7 @@ renderJournal = function(){
   if(filtered.length===0){ tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state">لا توجد نتائج مطابقة لبحثك</div></td></tr>`; return; }
   const dash = '<span class="muted">—</span>', nameOf = (list,c)=>{ const x = list.find(i=>i.code===c); return x ? x.name : ''; };
   const accTxt = c => { const a = accounts.find(x=>x.code===c); return a ? a.code+' — '+a.name : c; };
-  const actions = e => `<button class="btn-edit-text" onclick="openEntryModal(${e.id})">تعديل</button> <button class="btn-danger-text" onclick="deleteEntry(${e.id})">حذف</button>${e.image?`<div><button class="btn-edit-text" onclick="viewEntryImage(${e.id})">📎 عرض المرفق</button></div>`:''}`;
+  const actions = e => `<button class="btn-edit-text" onclick="openEntryModal(${e.id})">تعديل</button> <button class="btn-danger-text" onclick="deleteEntry(${entryIdArg(e.id)})">حذف</button>${e.image?`<div><button class="btn-edit-text" onclick="viewEntryImage(${e.id})">📎 عرض المرفق</button></div>`:''}`;
   filtered.slice().sort((a,b)=> a.date.localeCompare(b.date) || a.id-b.id).forEach(e=>{
     if(!e.compound){
       const sub = nameOf(subAccounts,e.subAccountCode), cc = nameOf(costCenters,e.costCenterCode), tr = document.createElement('tr'); tr.className = 'je-row';
