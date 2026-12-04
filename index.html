@@ -2201,13 +2201,13 @@ async function onEntImagePicked(inp){
   catch(err){ alert('تعذر قراءة الصورة: '+err.message); inp.value=''; }
 }
 function viewEntryImage(id){
-  const e = entries.find(x=>x.id===id); if(!e || !e.image) return;
+  const e = entries.find(x=>String(x.id)===String(id)); if(!e || !e.image) return;
   document.getElementById('imageViewImg').src = e.image;
   document.getElementById('imageViewOverlay').classList.add('open');
 }
 function openEntryModal(editId){
   initCombos();
-  const e = editId ? entries.find(x=>x.id===editId) : null;
+  const e = editId ? entries.find(x=>String(x.id)===String(editId)) : null;
   editingEntryId = e ? e.id : null;
   document.getElementById('entryTitle').textContent = e ? 'تعديل القيد '+e.no : 'إضافة قيد';
   document.getElementById('saveEntryBtn').textContent = e ? 'حفظ التعديل' : 'ترحيل';
@@ -2422,7 +2422,7 @@ function saveEntry(){
   const credit = parseFloat(document.getElementById('entCredit').value)||0;
 
   const lines = [{code:fromCode, debit, credit:0}, {code:toCode, debit:0, credit}];
-  const cur = editingEntryId ? entries.find(x=>x.id===editingEntryId) : null;
+  const cur = editingEntryId ? entries.find(x=>String(x.id)===String(editingEntryId)) : null;
   let savedEntry;
   if(cur){ Object.assign(cur, {date, desc, fromCode, toCode, amount:debit, subAccountCode, costCenterCode, lines, image:entImageData}); savedEntry = cur; }
   else { savedEntry = { id:entrySeq, no:'JE-'+String(entrySeq).padStart(4,'0'), date, desc, fromCode, toCode, amount:debit, subAccountCode, costCenterCode, lines, image:entImageData };
@@ -2436,9 +2436,11 @@ function saveEntry(){
 
 function deleteEntry(id){
   if(!confirm('هل تريد حذف هذا القيد؟')) return;
-  entries = entries.filter(e=>e.id!==id);
+  // [إصلاح] مقارنة الرقم كنص: لو رقم القيد متخزن كنص ("9") مش رقم (9) الحذف والتعديل كانوا بيفشلوا
+  const _ent = entries.find(e=>String(e.id)===String(id));
+  entries = entries.filter(e=>String(e.id)!==String(id));
   renderAll();
-  removeEntryRemote(id);
+  removeEntryRemote(_ent ? _ent.id : id);
 }
 
 function deleteAllEntries(){
@@ -4986,7 +4988,7 @@ function cmpStatus(){
   return ok;
 }
 function openCompoundModal(editId){
-  const e = editId ? entries.find(x=>x.id===editId) : null;
+  const e = editId ? entries.find(x=>String(x.id)===String(editId)) : null;
   document.getElementById('cmpTitle').textContent = e ? 'تعديل القيد ' + e.no : 'قيد مزدوج';
   document.getElementById('cmpSave').textContent = e ? 'حفظ التعديل' : 'ترحيل';
   cmpEditingId = e ? e.id : null; cmpImage = e && e.image ? e.image : null;
@@ -5025,7 +5027,7 @@ function cmpSave(){
   const ccs = [...new Set(body.map(l=>l.costCenterCode))], subs = [...new Set(body.map(l=>l.subAccountCode))];
   const data = {date, desc, fromCode: isCr ? body[0].code : cmpSingle, toCode: isCr ? cmpSingle : body[0].code, amount: total,
     subAccountCode: subs.length===1 ? subs[0] : '', costCenterCode: ccs.length===1 ? ccs[0] : '', lines, image:cmpImage, compound:true};
-  const cur = cmpEditingId ? entries.find(x=>x.id===cmpEditingId) : null; let saved;
+  const cur = cmpEditingId ? entries.find(x=>String(x.id)===String(cmpEditingId)) : null; let saved;
   if(cur){ Object.assign(cur, data); saved = cur; }
   else { saved = Object.assign({id:entrySeq, no:'JE-'+String(entrySeq).padStart(4,'0')}, data); entries.push(saved); entrySeq++; }
   cmpEditingId = null; closeModal('compoundOverlay'); renderAll(); pushEntryRemote(saved);
@@ -5034,7 +5036,7 @@ function cmpSave(){
 
 /* ---- ربط القيد المزدوج بباقي النظام ---- */
 const _openEntryModalSimple = openEntryModal;
-openEntryModal = function(editId){ const e = editId ? entries.find(x=>x.id===editId) : null; if(e && e.compound) return openCompoundModal(editId); return _openEntryModalSimple(editId); };
+openEntryModal = function(editId){ const e = editId ? entries.find(x=>String(x.id)===String(editId)) : null; if(e && e.compound) return openCompoundModal(editId); return _openEntryModalSimple(editId); };
 function entFlowHtml(e, map){
   if(e.compound){ const n = (e.lines||[]).length; return 'قيد مزدوج (' + n + ' أطراف)'; }
   const f = map[e.fromCode], t = map[e.toCode]; return escHtml(f?f.name:'—') + ' ← ' + escHtml(t?t.name:'—');
