@@ -1519,7 +1519,7 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 // ===== العمل أوفلاين: كل الداتا بتتخزن في المتصفح (IndexedDB) وبتتزامن لما النت يرجع =====
-db.settings({ cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED });
+db.settings({ cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED, experimentalAutoDetectLongPolling: true });   // [إصلاح] لو الاتصال العادي متحجوب بيحوّل تلقائي لطريقة تانية بدل ما يفضل "من نسخة الجهاز"
 db.enablePersistence({ synchronizeTabs: true }).catch(err=>{
   console.warn('الوضع الأوفلاين مش متاح في المتصفح ده', err && err.code);
 });
@@ -1597,7 +1597,8 @@ async function clearAllEntriesRemote(){
       docs.slice(i,i+450).forEach(d=>batch.set(d.ref, {id:d.data().id, deleted:true, updatedAt:now}));
       await batch.commit();
     }
-  }catch(e){ console.warn('تعذر حذف القيود أونلاين', e); }
+    return {ok:true};
+  }catch(e){ console.warn('تعذر حذف القيود أونلاين', e); return {ok:false, code:(e && e.code) || 'خطأ'}; }
 }
 </script>
 <script>
@@ -2445,7 +2446,10 @@ function deleteEntry(id){
   const _res = removeEntryRemote(_ent ? _ent.id : id);
   try{ renderAll(); }catch(err){ console.warn('خطأ في تحديث الشاشة بعد الحذف', err); }
   const _lbl = _ent && _ent.no ? ' ' + _ent.no : '';
+  let _settled = false;
+  const _warnT = setTimeout(()=>{ if(!_settled) showToast('الحذف لسه ماوصلش السيرفر — الجهاز مش متصل بقاعدة البيانات (المؤشر فوق: من نسخة الجهاز). القيد ممكن يرجع لحد ما الاتصال يتظبط', true); }, 6000);
   Promise.resolve(_res).then(r=>{
+    _settled = true; clearTimeout(_warnT);
     if(r && r.ok === false){
       // السيرفر رفض الحذف: نرجّع القيد على الشاشة بدل ما يختفي ويرجع لوحده بعدين
       if(_ent && !entries.some(e=>String(e.id)===String(_ent.id))){ entries.push(_ent); try{ renderAll(); }catch(err){} }
@@ -2460,11 +2464,20 @@ function deleteAllEntries(){
   if(!entries.length){ showToast('لا توجد قيود لحذفها', true); return; }
   if(!confirm('هل تريدين حذف كل القيود (' + entries.length + ' قيد)؟ الإجراء ده مش هينفع يترجع.')) return;
   if(!confirm('تأكيد أخير: هيتم حذف كل القيود نهائيًا. متأكدة؟')) return;
+  const _bak = entries.slice(), _seqBak = entrySeq;
   entries = [];
   entrySeq = 1;
   renderAll();
-  clearAllEntriesRemote();
-  showToast('تم حذف كل القيود');
+  // [إصلاح] مانقولش "تم الحذف" إلا لما السيرفر يوافق — ولو رفض نرجّع القيود ونظهر السبب بدل ما ترجع لوحدها بعدين
+  let _doneAll = false;
+  const _warnAll = setTimeout(()=>{ if(!_doneAll) showToast('الحذف لسه ماوصلش السيرفر — الجهاز مش متصل بقاعدة البيانات، والقيود ممكن ترجع', true); }, 8000);
+  clearAllEntriesRemote().then(r=>{
+    _doneAll = true; clearTimeout(_warnAll);
+    if(r && r.ok === false){
+      entries = _bak; entrySeq = _seqBak; try{ renderAll(); }catch(err){}
+      showToast('فشل حذف القيود من السيرفر (' + r.code + ') — القيود رجعت زي ما كانت' + (r.code==='permission-denied' ? ' — صلاحيات Firestore Rules مش مسمحة بالكتابة' : ''), true);
+    } else showToast('تم حذف كل القيود');
+  });
 }
 
 function clearJournalFilters(){
