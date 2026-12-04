@@ -1565,7 +1565,17 @@ function pushEntryRemote(entry){
 }
 // الحذف بقى "علامة حذف" (بدل المسح الفعلي) عشان باقي الأجهزة تعرف إن القيد اتحذف من غير ما تقرا كل القيود
 function removeEntryRemote(id){
-  FIRESTORE_ENTRIES.doc(String(id)).set({id:id, deleted:true, updatedAt:Date.now()}, {merge:true}).catch(e=>console.warn('تعذر حذف القيد أونلاين', e));
+  const tomb = {id:id, deleted:true, updatedAt:Date.now()};
+  FIRESTORE_ENTRIES.doc(String(id)).set(tomb, {merge:true}).catch(e=>{
+    console.warn('تعذر حذف القيد أونلاين', e);
+    showToast('تعذر حذف القيد من السيرفر (' + ((e && e.code) || 'خطأ') + ') — ممكن يرجع لما تفتح النظام تاني', true);
+  });
+  // [إصلاح] لو نفس القيد متخزن تحت اسم مستند مختلف عن رقمه، نعلّمه محذوف كمان (وإلا كان بيرجع)
+  FIRESTORE_ENTRIES.where('id','==',id).get().then(snap=>{
+    const extra = snap.docs.filter(d=>d.id!==String(id) && !d.data().deleted);
+    if(!extra.length) return;
+    const b = db.batch(); extra.forEach(d=>b.set(d.ref, tomb, {merge:true})); return b.commit();
+  }).catch(e=>console.warn('تعذر فحص نسخ القيد المكررة', e));
 }
 async function pushEntriesBatchRemote(list){
   const now = Date.now();
@@ -3289,7 +3299,7 @@ function metaSnapshot(){
 function applyStateSnapshot(d){
   if(!d || typeof d !== 'object') return;
   if(Array.isArray(d.accounts)) accounts = d.accounts;
-  if(Array.isArray(d.entries)) entries = d.entries;
+  // [إصلاح] القيود مابتتحملش من المستند الرئيسي خالص (ممكن يكون فيه نسخة قديمة فيها قيود اتحذفت وترجّعها) — مصدرها مجموعة entries بس
   if(Number.isFinite(d.entrySeq)) entrySeq = d.entrySeq;
   if(Array.isArray(d.subAccounts)) subAccounts = d.subAccounts;
   if(Array.isArray(d.costCenters)) costCenters = d.costCenters;
