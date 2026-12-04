@@ -5344,29 +5344,36 @@ function trIsOther(acc){ return trNorm(acc.name).includes('اخر'); }
 // المسحوبات = حساب حقوق ملكية اسمه فيه "مسحوب" أو "مصطفى"
 function trIsDraw(acc){ if(acc.type !== 'equity') return false; const t = trNorm(acc.name); return t.includes('مسحوب') || t.includes('مصطفي'); }
 // الفرع: من اسم الحساب، وإلا من مركز التكلفة، وإلا من البيان — والوردية: من اسم الحساب، وإلا مركز التكلفة، وإلا البيان
-function trRevLineClass(e, l, acc){
-  const ccName = trCCName(entLineCC(e, l));
-  const text = (l.desc || '') + ' ' + (e.desc || '');
-  return {
-    branch: trBranchOf(acc.name) || trBranchOf(ccName) || trBranchOf(text),
-    shift: trShiftOrNull(acc.name) || trShiftOrNull(ccName) || trShiftOrNull(text)
-  };
+// [شجرة الحسابات] الفرع = الحساب الرئيسي (الأب المباشر لحساب الإيراد الفرعي)، والوردية = اسم الحساب الفرعي نفسه (صباحي / مسائي)
+function trRevParent(acc){ return (acc && acc.level === 'sub' && acc.parentCode) ? trAcc(acc.parentCode) : null; }
+function trRevMap(){
+  const map = {};
+  accounts.forEach(a => {
+    if(a.type !== 'revenue') return;
+    const p = trRevParent(a); if(!p) return;
+    if(!map[p.code]) map[p.code] = {code:p.code, name:p.name, m:0, e:0, o:0};
+  });
+  return map;
 }
 
 function trCompute(){
   const {from, to} = trRange();
   const inRange = d => !(from && d < from) && !(to && d > to);
-  const grid = {}; TR_BRANCHES.forEach(b => grid[b] = {m:0, e:0});
-  const unAgg = {}, revCredits = [], delivery = {}, expOther = [], draws = [];
+  const revMap = trRevMap();
+  const unAgg = {}, revCredits = [], delivery = {}, expOther = [], draws = [], otherShift = {};
   entries.forEach(e => {
     if(!inRange(e.date)) return;
     (e.lines || []).forEach(l => {
       const acc = trAcc(l.code); if(!acc) return;
       const debit = +l.debit || 0, credit = +l.credit || 0;
       if(acc.type === 'revenue'){
-        const net = credit - debit, c = trRevLineClass(e, l, acc);
-        if(c.branch && grid[c.branch] && (c.shift === 'm' || c.shift === 'e')) grid[c.branch][c.shift] = trRound(grid[c.branch][c.shift] + net);
-        else unAgg[l.code] = trRound((unAgg[l.code] || 0) + net);
+        const net = credit - debit, par = trRevParent(acc);
+        if(par){
+          const row = revMap[par.code] || (revMap[par.code] = {code:par.code, name:par.name, m:0, e:0, o:0});
+          const sh = trShiftOf(acc.name), k = sh === 'm' ? 'm' : sh === 'e' ? 'e' : 'o';
+          row[k] = trRound(row[k] + net);
+          if(k === 'o') otherShift[l.code] = par.name;
+        } else unAgg[l.code] = trRound((unAgg[l.code] || 0) + net);
         if(credit > 0) revCredits.push({e, l, credit, acc});
       } else if(acc.type === 'expense'){
         const amt = debit - credit;
@@ -5381,10 +5388,12 @@ function trCompute(){
   draws.sort((a,b) => a.date.localeCompare(b.date));
 
   const unclassified = Object.keys(unAgg).map(code => ({code, name: trAccName(code), amount: unAgg[code]}));
-  let revM = 0, revE = 0;
-  TR_BRANCHES.forEach(b => { revM = trRound(revM + grid[b].m); revE = trRound(revE + grid[b].e); });
+  const rows = Object.values(revMap).sort((a,b) => a.code.localeCompare(b.code)).map(r => Object.assign(r, {total: trRound(r.m + r.e + r.o)}));
+  let revM = 0, revE = 0, revO = 0;
+  rows.forEach(r => { revM = trRound(revM + r.m); revE = trRound(revE + r.e); revO = trRound(revO + r.o); });
+  const hasOther = rows.some(r => r.o !== 0);
   const revUn = trRound(unclassified.reduce((s,x) => s + x.amount, 0));
-  const revTotal = trRound(revM + revE + revUn);
+  const revTotal = trRound(revM + revE + revO + revUn);
 
   const expRows = Object.keys(delivery).sort().map(code => ({label: trAccName(code), amount: delivery[code]}));
   expOther.forEach(x => expRows.push({label: x.label, amount: x.amount}));
@@ -5395,15 +5404,6 @@ function trCompute(){
 
   // التنبيهات
   const alerts = [];
-  revCredits.forEach(({e, l, acc}) => {
-    const accBranch = trBranchOf(acc.name);
-    if(!accBranch) return;
-    const ccName = trCCName(entLineCC(e, l));
-    if(trBranchOf(ccName) !== accBranch){
-      alerts.push('القيد ' + (e.no || '') + ' بتاريخ ' + trDate(e.date) + ': حساب «' + acc.name + '» تابع لفرع ' + accBranch +
-        ' لكن مركز التكلفة ' + (ccName ? '«' + ccName + '»' : '(فاضي)') + ' مش بتاع نفس الفرع');
-    }
-  });
   const dup = {};
   revCredits.forEach(({e, l, credit}) => { const k = l.code + '|' + e.date; (dup[k] = dup[k] || []).push({no:e.no, credit}); });
   Object.keys(dup).forEach(k => {
@@ -5413,15 +5413,18 @@ function trCompute(){
         ' (قيود: ' + dup[k].map(x => x.no || '؟').join('، ') + ' — بمبالغ: ' + dup[k].map(x => trFmt(x.credit)).join(' + ') + ')');
     }
   });
-  unclassified.forEach(u => alerts.push('إيراد على حساب «' + u.name + '» ماتعرفش فرعه أو وردية (صباحي/مسائي) من اسم الحساب أو مركز التكلفة أو البيان، فاتحسب في إجمالي الإيرادات بس'));
+  unclassified.forEach(u => alerts.push('إيراد على حساب «' + u.name + '» مش تابع لحساب رئيسي في شجرة الحسابات، فاتحسب في إجمالي الإيرادات بس'));
+  Object.keys(otherShift).forEach(code => alerts.push('حساب «' + trAccName(code) + '» (تابع لـ «' + otherShift[code] + '») اسمه مش فيه «صباحي» ولا «مسائي»، فاتحسب في عمود «أخرى»'));
 
-  return {from, to, grid, unclassified, revM, revE, revTotal, expRows, expTotal, draws, drawTotal, profit, net, alerts};
+  return {from, to, rows, hasOther, unclassified, revM, revE, revO, revTotal, expRows, expTotal, draws, drawTotal, profit, net, alerts};
 }
 
 function trSheetHtml(d){
   const N = v => '<td class="n">' + trFmt(v) + '</td>';
-  const revRows = TR_BRANCHES.map(b => '<tr><td>' + escHtml(b) + '</td>' + N(d.grid[b].m) + N(d.grid[b].e) + N(d.grid[b].m + d.grid[b].e) + '</tr>').join('')
-    + d.unclassified.map(u => '<tr><td>غير مصنّف: ' + escHtml(u.code + ' — ' + u.name) + '</td><td class="n dim">—</td><td class="n dim">—</td>' + N(u.amount) + '</tr>').join('');
+  const O = d.hasOther;
+  const revRows = d.rows.map(r => '<tr><td>' + escHtml(r.name) + '</td>' + N(r.m) + N(r.e) + (O ? N(r.o) : '') + N(r.total) + '</tr>').join('')
+    + d.unclassified.map(u => '<tr><td>غير مصنّف: ' + escHtml(u.code + ' — ' + u.name) + '</td><td class="n dim">—</td><td class="n dim">—</td>' + (O ? '<td class="n dim">—</td>' : '') + N(u.amount) + '</tr>').join('')
+    || '<tr><td colspan="' + (O ? 5 : 4) + '" class="empty">لا توجد حسابات إيرادات فرعية في شجرة الحسابات</td></tr>';
   const expRows = d.expRows.length ? d.expRows.map(x => '<tr><td>' + escHtml(x.label) + '</td>' + N(x.amount) + '</tr>').join('') : '<tr><td colspan="2" class="empty">لا توجد مصروفات في هذه الفترة</td></tr>';
   const drawRows = d.draws.length
     ? d.draws.map(x => '<tr><td class="n" style="text-align:right">' + trDate(x.date) + '</td>' + N(x.amount) + '</tr>').join('')
@@ -5434,9 +5437,9 @@ function trSheetHtml(d){
     <div class="tr-cur">جميع المبالغ بالجنيه المصري</div>
 
     <div class="tr-sec">أولاً: الإيرادات حسب الفرع</div>
-    <table><thead><tr><th>الفرع</th><th class="n">صباحي</th><th class="n">مسائي</th><th class="n">الإجمالي</th></tr></thead>
+    <table><thead><tr><th>الفرع</th><th class="n">صباحي</th><th class="n">مسائي</th>${O ? '<th class="n">أخرى</th>' : ''}<th class="n">الإجمالي</th></tr></thead>
       <tbody>${revRows}</tbody>
-      <tfoot><tr class="tot"><td>إجمالي الإيرادات</td>${N(d.revM)}${N(d.revE)}${N(d.revTotal)}</tr></tfoot></table>
+      <tfoot><tr class="tot"><td>إجمالي الإيرادات</td>${N(d.revM)}${N(d.revE)}${O ? N(d.revO) : ''}${N(d.revTotal)}</tr></tfoot></table>
 
     <div class="tr-sec">ثانياً: المصروفات</div>
     <table><thead><tr><th>البند</th><th class="n" style="width:28%">المبلغ</th></tr></thead>
@@ -5512,11 +5515,12 @@ function trExportExcel(){
     ['جميع المبالغ بالجنيه المصري'],
     [],
     ['أولاً: الإيرادات حسب الفرع'],
-    ['الفرع', 'صباحي', 'مسائي', 'الإجمالي']
+    d.hasOther ? ['الفرع', 'صباحي', 'مسائي', 'أخرى', 'الإجمالي'] : ['الفرع', 'صباحي', 'مسائي', 'الإجمالي']
   ];
-  TR_BRANCHES.forEach(b => aoa.push([b, d.grid[b].m, d.grid[b].e, trRound(d.grid[b].m + d.grid[b].e)]));
-  d.unclassified.forEach(u => aoa.push(['غير مصنّف: ' + u.code + ' — ' + u.name, '', '', u.amount]));
-  aoa.push(['إجمالي الإيرادات', d.revM, d.revE, d.revTotal], []);
+  const O = d.hasOther;
+  d.rows.forEach(r => aoa.push(O ? [r.name, r.m, r.e, r.o, r.total] : [r.name, r.m, r.e, r.total]));
+  d.unclassified.forEach(u => aoa.push(O ? ['غير مصنّف: ' + u.code + ' — ' + u.name, '', '', '', u.amount] : ['غير مصنّف: ' + u.code + ' — ' + u.name, '', '', u.amount]));
+  aoa.push(O ? ['إجمالي الإيرادات', d.revM, d.revE, d.revO, d.revTotal] : ['إجمالي الإيرادات', d.revM, d.revE, d.revTotal], []);
   aoa.push(['ثانياً: المصروفات'], ['البند', 'المبلغ']);
   d.expRows.forEach(x => aoa.push([x.label, x.amount]));
   aoa.push(['إجمالي المصروفات', d.expTotal], []);
