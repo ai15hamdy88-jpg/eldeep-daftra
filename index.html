@@ -3781,7 +3781,7 @@ function rcCompress(file, max, cb){
 }
 function rcLogoPick(key, inp){
   const f = inp.files && inp.files[0]; if(!f) return;
-  rcCompress(f, 360, d=>{ rcStore.brand[key] = d; rcPersist(); rcPushMeta(); rcRenderBrandForm(); rcRenderPreview(); inp.value=''; });
+  rcCompress(f, 450, d=>{ rcStore.brand[key] = d; rcPersist(); rcPushMeta(); rcRenderBrandForm(); rcRenderPreview(); inp.value=''; });
 }
 function rcLogoClear(key){ rcStore.brand[key] = 'none'; rcPersist(); rcPushMeta(); rcRenderBrandForm(); rcRenderPreview(); }
 function rcLogoReset(key){ rcStore.brand[key] = null; rcPersist(); rcPushMeta(); rcRenderBrandForm(); rcRenderPreview(); }
@@ -3816,8 +3816,8 @@ const RC_CSS = `
 .rc-hd{ display:flex; justify-content:space-between; align-items:flex-start; padding-bottom:.7em; border-bottom:.24em solid var(--acc); }
 .rc-co{ font-weight:800; font-size:2.05em; line-height:1.15; }
 .rc-en{ font-weight:700; font-size:.78em; letter-spacing:.2em; margin-top:.25em; direction:ltr; text-align:right; }
-.rc-logos{ display:flex; gap:.6em; align-items:center; margin-top:.2em; }
-.rc-logos img{ height:2.1em; width:2.1em; object-fit:contain; }
+.rc-logos{ display:flex; gap:.9em; align-items:center; margin-top:0; }
+.rc-logos img{ height:4.6em; width:auto; max-width:8em; object-fit:contain; image-rendering:-webkit-optimize-contrast; image-rendering:high-quality; }
 .rc-title{ align-self:center; margin:.8em 0 .55em; border:.13em solid var(--main); border-radius:2em; padding:.12em 1.7em; font-weight:800; font-size:1.2em; background:#fff; }
 .rc-r{ display:flex; align-items:baseline; gap:.5em; font-weight:700; font-size:1.12em; }
 .rc-r .lb{ white-space:nowrap; }
@@ -3838,7 +3838,7 @@ const RC_CSS = `
 .rc-sig{ font-weight:700; font-size:1.05em; width:38%; }
 .rc-sig div{ border-bottom:.1em solid var(--main); height:2.4em; }
 .rc-sig span{ display:block; margin-bottom:.4em; }
-.rc-stamp{ height:4.6em; width:4.6em; object-fit:contain; }
+.rc-stamp{ height:5.6em; width:auto; max-width:8em; object-fit:contain; image-rendering:-webkit-optimize-contrast; image-rendering:high-quality; }
 .rc-mid{ display:flex; justify-content:space-between; align-items:flex-end; gap:1em; margin-top:.3em; }
 .rc-left{ display:flex; flex-direction:column; align-items:flex-start; gap:.5em; width:46%; }
 `;
