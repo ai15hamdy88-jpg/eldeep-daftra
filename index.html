@@ -1172,6 +1172,7 @@
           <span class="muted" style="font-size:12px;">من غير فترة = كل حركة الخزنة</span>
         </div>
       </div>
+      <div class="tr-hint">💡 اضغط على اسم أي فرع أو أي رقم (صباحي / مسائي / إجمالي) أو أي بند مصروفات عشان يظهرلك تقرير تفصيلي بالقيود، وتقدر تطبعه PDF أو تنزّله Excel</div>
       <div class="tr-paper"><div class="tr-sheet" id="trSheet"></div></div>
       <div id="trAlerts"></div>
     </section>
@@ -5341,6 +5342,11 @@ const TR_CSS = `
   .tr-sheet .n{ text-align:left; direction:ltr; unicode-bidi:isolate; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .tr-sheet th.n{ text-align:left; }
   .tr-sheet td.dim{ color:#8CA09E; }
+  .tr-sheet td.tr-click{ cursor:pointer; transition:background .12s; }
+  .tr-sheet td.tr-click:hover{ background:#DCEBE7; box-shadow:inset 0 -2px 0 #0E5C56; }
+  .tr-sheet td.tr-click.n:hover{ color:#0A423E; text-decoration:underline; }
+  .tr-hint{ max-width:860px; margin:0 auto 8px; font-size:12px; color:#5E7371; display:flex; align-items:center; gap:6px; }
+  .tr-sheet thead{ display:table-header-group; }
   .tr-sheet tr.tot td{ background:#E3EFEC; font-weight:700; color:#0A423E; border-top:2px solid #0E5C56; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .tr-sheet tr.sub td{ background:#F6EEDC; font-weight:700; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .tr-sheet tr{ page-break-inside:avoid; }
@@ -5378,7 +5384,16 @@ function trPeriodText(from, to){
   return 'كل الفترات';
 }
 function trBranchOf(text){ const t = trNorm(text); return TR_BRANCHES.find(b => t.includes(trNorm(b))) || ''; }
-function trShiftOf(text){ const t = trNorm(text); if(t.includes('صباح')) return 'm'; if(t.includes('مسا')) return 'e'; return ''; }
+function trShiftOf(text){
+  // الوردية من اسم الحساب الفرعي: كلمة كاملة (صباحي / مسائي) أو الاختصار (ص / م) — مثال: «ايراد الزراعين ص» و«ايراد الزراعين م»
+  const t = trNorm(text);
+  const tokens = t.split(/[^\u0621-\u064Aa-z0-9]+/).filter(Boolean);
+  if(tokens.some(w => w === 'ص' || w.startsWith('صباح'))) return 'm';
+  if(tokens.some(w => w === 'م' || w.startsWith('مسا'))) return 'e';
+  if(t.includes('صباح')) return 'm';
+  if(t.includes('مسا')) return 'e';
+  return '';
+}
 function trAccName(code){ const a = accounts.find(x => x.code === code); return a ? a.name : code; }
 function trCCName(code){ const c = costCenters.find(x => x.code === code); return c ? c.name : ''; }
 function trAcc(code){ return accounts.find(x => x.code === code); }
@@ -5439,7 +5454,7 @@ function trCompute(){
   const revUn = trRound(unclassified.reduce((s,x) => s + x.amount, 0));
   const revTotal = trRound(revM + revE + revO + revUn);
 
-  const expRows = Object.keys(delivery).sort().map(code => ({label: trAccName(code), amount: delivery[code]}));
+  const expRows = Object.keys(delivery).sort().map(code => ({code, label: trAccName(code), amount: delivery[code]}));
   expOther.forEach(x => expRows.push({label: x.label, amount: x.amount}));
   const expTotal = trRound(expRows.reduce((s,x) => s + x.amount, 0));
   const drawTotal = trRound(draws.reduce((s,x) => s + x.amount, 0));
@@ -5458,18 +5473,23 @@ function trCompute(){
     }
   });
   unclassified.forEach(u => alerts.push('إيراد على حساب «' + u.name + '» مش تابع لحساب رئيسي في شجرة الحسابات، فاتحسب في إجمالي الإيرادات بس'));
-  Object.keys(otherShift).forEach(code => alerts.push('حساب «' + trAccName(code) + '» (تابع لـ «' + otherShift[code] + '») اسمه مش فيه «صباحي» ولا «مسائي»، فاتحسب في عمود «أخرى»'));
+  Object.keys(otherShift).forEach(code => alerts.push('حساب «' + trAccName(code) + '» (تابع لـ «' + otherShift[code] + '») اسمه مش فيه «صباحي / ص» ولا «مسائي / م»، فاتحسب في عمود «أخرى»'));
 
   return {from, to, rows, hasOther, unclassified, revM, revE, revO, revTotal, expRows, expTotal, draws, drawTotal, profit, net, alerts};
 }
 
-function trSheetHtml(d){
+function trSheetHtml(d, live){
   const N = v => '<td class="n">' + trFmt(v) + '</td>';
   const O = d.hasOther;
-  const revRows = d.rows.map(r => '<tr><td>' + escHtml(r.name) + '</td>' + N(r.m) + N(r.e) + (O ? N(r.o) : '') + N(r.total) + '</tr>').join('')
-    + d.unclassified.map(u => '<tr><td>غير مصنّف: ' + escHtml(u.code + ' — ' + u.name) + '</td><td class="n dim">—</td><td class="n dim">—</td>' + (O ? '<td class="n dim">—</td>' : '') + N(u.amount) + '</tr>').join('')
+  // live = على الشاشة بس: الأسماء والأرقام بتبقى قابلة للضغط لفتح تقرير تفصيلي (الطباعة والإكسل بيبقوا عاديين)
+  const sk = x => String(x).replace(/[^\w\u0600-\u06FF-]/g, '');
+  const clk = (kind, key, sh) => live ? ' tr-click" title="اضغط لتقرير تفصيلي" onclick="trOpenDetail(\'' + kind + '\',\'' + sk(key) + '\',\'' + sh + '\')' : '';
+  const NC = (v, kind, key, sh) => '<td class="n' + clk(kind, key, sh) + '">' + trFmt(v) + '</td>';
+  const TC = (txt, kind, key, sh) => '<td' + (live ? ' class="' + clk(kind, key, sh).trim() + '"' : '') + '>' + txt + '</td>';
+  const revRows = d.rows.map(r => '<tr>' + TC(escHtml(r.name), 'rev', r.code, '*') + NC(r.m, 'rev', r.code, 'm') + NC(r.e, 'rev', r.code, 'e') + (O ? NC(r.o, 'rev', r.code, 'o') : '') + NC(r.total, 'rev', r.code, '*') + '</tr>').join('')
+    + d.unclassified.map(u => '<tr>' + TC('غير مصنّف: ' + escHtml(u.code + ' — ' + u.name), 'revunc', u.code, '*') + '<td class="n dim">—</td><td class="n dim">—</td>' + (O ? '<td class="n dim">—</td>' : '') + NC(u.amount, 'revunc', u.code, '*') + '</tr>').join('')
     || '<tr><td colspan="' + (O ? 5 : 4) + '" class="empty">لا توجد حسابات إيرادات فرعية في شجرة الحسابات</td></tr>';
-  const expRows = d.expRows.length ? d.expRows.map(x => '<tr><td>' + escHtml(x.label) + '</td>' + N(x.amount) + '</tr>').join('') : '<tr><td colspan="2" class="empty">لا توجد مصروفات في هذه الفترة</td></tr>';
+  const expRows = d.expRows.length ? d.expRows.map(x => x.code ? '<tr>' + TC(escHtml(x.label), 'exp', x.code, '*') + NC(x.amount, 'exp', x.code, '*') + '</tr>' : '<tr><td>' + escHtml(x.label) + '</td>' + N(x.amount) + '</tr>').join('') : '<tr><td colspan="2" class="empty">لا توجد مصروفات في هذه الفترة</td></tr>';
   const drawRows = d.draws.length
     ? d.draws.map(x => '<tr><td class="n" style="text-align:right">' + trDate(x.date) + '</td>' + N(x.amount) + '</tr>').join('')
     : '<tr><td colspan="2" class="empty">لا توجد مسحوبات في هذه الفترة</td></tr>';
@@ -5483,7 +5503,7 @@ function trSheetHtml(d){
     <div class="tr-sec">أولاً: الإيرادات حسب الفرع</div>
     <table><thead><tr><th>الفرع</th><th class="n">صباحي</th><th class="n">مسائي</th>${O ? '<th class="n">أخرى</th>' : ''}<th class="n">الإجمالي</th></tr></thead>
       <tbody>${revRows}</tbody>
-      <tfoot><tr class="tot"><td>إجمالي الإيرادات</td>${N(d.revM)}${N(d.revE)}${O ? N(d.revO) : ''}${N(d.revTotal)}</tr></tfoot></table>
+      <tfoot><tr class="tot"><td>إجمالي الإيرادات</td>${NC(d.revM, 'rev', '*', 'm')}${NC(d.revE, 'rev', '*', 'e')}${O ? NC(d.revO, 'rev', '*', 'o') : ''}${NC(d.revTotal, 'rev', '*', '*')}</tr></tfoot></table>
 
     <div class="tr-sec">ثانياً: المصروفات</div>
     <table><thead><tr><th>البند</th><th class="n" style="width:28%">المبلغ</th></tr></thead>
@@ -5509,7 +5529,7 @@ function renderTreasuryReport(){
   const page = document.getElementById('page-treasury');
   if(!page) return;
   const d = trCompute();
-  document.getElementById('trSheet').innerHTML = trSheetHtml(d);
+  document.getElementById('trSheet').innerHTML = trSheetHtml(d, true);
   const box = document.getElementById('trAlerts');
   if(d.alerts.length){
     const shown = d.alerts.slice(0, 40);
@@ -5589,6 +5609,191 @@ function trExportExcel(){
   const suffix = (d.from || d.to) ? '-' + (d.from || 'البداية') + '-إلى-' + (d.to || 'اليوم') : '';
   downloadWorkbook(wb, 'تقرير-خزنة-الديب' + suffix + '.xlsx');
 }
+
+
+/* ============================================================
+   التقرير التفصيلي: ضغطة على فرع / وردية / بند مصروفات → قيود الحساب دا بالتفصيل (عرض + PDF + Excel)
+   ============================================================ */
+let TR_DETAIL = null;
+const TR_SHIFT_LBL = {m:'صباحي', e:'مسائي', o:'أخرى'};
+
+function trDetailBuild(kind, key, shift){
+  const {from, to} = trRange();
+  const inRange = d => !(from && d < from) && !(to && d > to);
+  const all = (kind === 'rev' && key === '*' && shift === '*'); // الإجمالي الكلي بيشمل غير المصنّف كمان
+  const rows = [];
+  entries.forEach(e => {
+    if(!inRange(e.date)) return;
+    (e.lines || []).forEach(l => {
+      const acc = trAcc(l.code); if(!acc) return;
+      const debit = +l.debit || 0, credit = +l.credit || 0;
+      let amt, sh = '', branch = '';
+      if(kind === 'exp'){
+        if(acc.type !== 'expense' || l.code !== key) return;
+        amt = debit - credit;
+      } else {
+        if(acc.type !== 'revenue') return;
+        amt = credit - debit;
+        const par = trRevParent(acc);
+        if(kind === 'revunc'){ if(par || l.code !== key) return; branch = 'غير مصنّف'; }
+        else if(!par){ if(!all) return; branch = 'غير مصنّف'; }
+        else {
+          if(key !== '*' && par.code !== key) return;
+          sh = trShiftOf(acc.name) || 'o';
+          if(shift !== '*' && sh !== shift) return;
+          branch = par.name;
+        }
+      }
+      rows.push({date:e.date, no:e.no || '', acc:acc.name, branch, sh, desc:(l.desc || e.desc || ''),
+        cc: trCCName(l.costCenterCode || e.costCenterCode), amount: trRound(amt)});
+    });
+  });
+  rows.sort((a,b) => a.date.localeCompare(b.date) || String(a.no).localeCompare(String(b.no)));
+  const total = trRound(rows.reduce((s,x) => s + x.amount, 0));
+
+  let title;
+  if(kind === 'exp') title = 'تفصيل مصروفات: ' + trAccName(key);
+  else if(kind === 'revunc') title = 'تفصيل إيراد غير مصنّف: ' + trAccName(key);
+  else {
+    const bn = key === '*' ? 'كل الفروع' : trAccName(key);
+    title = 'تفصيل إيرادات ' + bn + (shift === '*' ? '' : ' — ' + TR_SHIFT_LBL[shift]);
+  }
+
+  // ملخص يومي للإيرادات
+  let daily = null;
+  if(kind !== 'exp'){
+    const byDay = {};
+    rows.forEach(x => {
+      const r = byDay[x.date] || (byDay[x.date] = {date:x.date, m:0, e:0, o:0, total:0});
+      const k = x.sh === 'm' ? 'm' : x.sh === 'e' ? 'e' : 'o';
+      r[k] = trRound(r[k] + x.amount); r.total = trRound(r.total + x.amount);
+    });
+    daily = Object.values(byDay).sort((a,b) => a.date.localeCompare(b.date));
+  }
+  return {kind, key, shift, title, from, to, rows, total, daily, showBranch: kind !== 'exp' && key === '*', showShift: kind !== 'exp' && shift === '*'};
+}
+
+function trDetailHtml(D){
+  const N = v => '<td class="n">' + trFmt(v) + '</td>';
+  const isExp = D.kind === 'exp';
+  let html = '<div class="tr-title">' + escHtml(D.title) + '</div>'
+    + '<div class="tr-period">الفترة ' + escHtml(trPeriodText(D.from, D.to)) + ' — عدد الحركات: ' + D.rows.length + '</div>'
+    + '<div class="tr-cur">جميع المبالغ بالجنيه المصري</div>';
+
+  if(D.daily && D.daily.length > 1){
+    const cols = ['m','e','o'].filter(k => D.daily.some(r => r[k] !== 0));
+    html += '<div class="tr-sec">ملخص يومي</div><table><thead><tr><th>التاريخ</th>'
+      + cols.map(k => '<th class="n">' + TR_SHIFT_LBL[k] + '</th>').join('') + '<th class="n">الإجمالي</th></tr></thead><tbody>'
+      + D.daily.map(r => '<tr><td class="n" style="text-align:right">' + trDate(r.date) + '</td>' + cols.map(k => N(r[k])).join('') + N(r.total) + '</tr>').join('')
+      + '</tbody><tfoot><tr class="tot"><td>الإجمالي</td>' + cols.map(k => N(D.daily.reduce((s,r) => s + r[k], 0))).join('') + N(D.total) + '</tr></tfoot></table>';
+  }
+
+  const head = ['التاريخ', 'رقم القيد']
+    .concat(D.showBranch ? ['الفرع'] : [])
+    .concat(isExp ? [] : ['الحساب'])
+    .concat(D.showShift ? ['الوردية'] : [])
+    .concat(['البيان', 'مركز التكلفة']);
+  const body = D.rows.map(x => '<tr><td class="n" style="text-align:right">' + trDate(x.date) + '</td><td>' + escHtml(x.no) + '</td>'
+    + (D.showBranch ? '<td>' + escHtml(x.branch) + '</td>' : '')
+    + (isExp ? '' : '<td>' + escHtml(x.acc) + '</td>')
+    + (D.showShift ? '<td>' + (x.sh ? TR_SHIFT_LBL[x.sh] : '—') + '</td>' : '')
+    + '<td>' + escHtml(x.desc) + '</td><td>' + escHtml(x.cc || '—') + '</td>' + N(x.amount) + '</tr>').join('')
+    || '<tr><td colspan="' + (head.length + 1) + '" class="empty">لا توجد حركات في هذه الفترة</td></tr>';
+  html += '<div class="tr-sec">القيود بالتفصيل</div><table><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '<th class="n">المبلغ</th></tr></thead><tbody>'
+    + body + '</tbody><tfoot><tr class="tot"><td colspan="' + head.length + '">الإجمالي</td>' + N(D.total) + '</tr></tfoot></table>';
+  return html;
+}
+
+function trOpenDetail(kind, key, shift){
+  TR_DETAIL = {kind, key, shift};
+  trShowDetail();
+}
+function trShowDetail(){
+  if(!TR_DETAIL) return;
+  const D = trDetailBuild(TR_DETAIL.kind, TR_DETAIL.key, TR_DETAIL.shift);
+  let ov = document.getElementById('trDetailOverlay');
+  if(!ov){
+    ov = document.createElement('div'); ov.className = 'overlay'; ov.id = 'trDetailOverlay';
+    ov.innerHTML = '<div class="modal" style="max-width:1000px;">'
+      + '<div class="modal-head"><h3>التقرير التفصيلي</h3><button class="modal-close" onclick="closeModal(\'trDetailOverlay\')">✕</button></div>'
+      + '<div class="modal-body" style="overflow-x:auto;"><div class="tr-sheet" id="trDetailBody"></div></div>'
+      + '<div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal(\'trDetailOverlay\')">إغلاق</button>'
+      + '<button class="btn btn-ghost" onclick="trDetailExcel()">تحميل Excel</button>'
+      + '<button class="btn btn-primary" onclick="trDetailPrint()">طباعة / PDF</button></div></div>';
+    ov.addEventListener('mousedown', ev => { if(ev.target === ov) closeModal('trDetailOverlay'); });
+    document.body.appendChild(ov);
+  }
+  document.getElementById('trDetailBody').innerHTML = trDetailHtml(D);
+  ov.classList.add('open');
+}
+
+function trDetailPrint(){
+  if(!TR_DETAIL) return;
+  const D = trDetailBuild(TR_DETAIL.kind, TR_DETAIL.key, TR_DETAIL.shift);
+  const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${escHtml(D.title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>@page{ size:A4; margin:10mm; } html,body{ margin:0; padding:0; background:#fff; } ${TR_CSS}</style></head>
+<body><div class="tr-sheet">${trDetailHtml(D)}</div></body></html>`;
+  const old = document.getElementById('trPrintFrame'); if(old) old.remove();
+  const fr = document.createElement('iframe');
+  fr.id = 'trPrintFrame';
+  fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:718px;height:1047px;border:0;';
+  document.body.appendChild(fr);
+  fr.onload = () => {
+    const w = fr.contentWindow;
+    const ready = (w.document.fonts && w.document.fonts.ready) ? w.document.fonts.ready : Promise.resolve();
+    Promise.race([ready, new Promise(r => setTimeout(r, 1500))]).then(() => {
+      try{ w.focus(); w.print(); }catch(err){ showToast('تعذر فتح نافذة الطباعة: ' + err.message, true); }
+    });
+  };
+  fr.srcdoc = html;
+  showToast('في نافذة الطباعة اختر "حفظ بتنسيق PDF" (Save as PDF) كوجهة الطباعة');
+}
+
+function trDetailExcel(){
+  if(!TR_DETAIL) return;
+  if(typeof XLSX === 'undefined'){ alert('تعذر تحميل مكتبة الإكسل — تأكد من اتصال الإنترنت وحاول تاني'); return; }
+  const D = trDetailBuild(TR_DETAIL.kind, TR_DETAIL.key, TR_DETAIL.shift);
+  const isExp = D.kind === 'exp';
+  const head = ['التاريخ', 'رقم القيد']
+    .concat(D.showBranch ? ['الفرع'] : []).concat(isExp ? [] : ['الحساب']).concat(D.showShift ? ['الوردية'] : [])
+    .concat(['البيان', 'مركز التكلفة', 'المبلغ']);
+  const aoa = [[D.title], ['الفترة', trPeriodText(D.from, D.to)], ['جميع المبالغ بالجنيه المصري'], [], head];
+  D.rows.forEach(x => aoa.push([trDate(x.date), x.no]
+    .concat(D.showBranch ? [x.branch] : []).concat(isExp ? [] : [x.acc]).concat(D.showShift ? [x.sh ? TR_SHIFT_LBL[x.sh] : '—'] : [])
+    .concat([x.desc, x.cc || '', x.amount])));
+  const totRow = new Array(head.length).fill(''); totRow[0] = 'الإجمالي'; totRow[head.length - 1] = D.total;
+  aoa.push(totRow);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = head.map(h => ({wch: h === 'البيان' ? 40 : h === 'المبلغ' ? 14 : 18}));
+  for(let R = 5; R < aoa.length; R++){ const c = ws[XLSX.utils.encode_cell({r:R, c:head.length - 1})]; if(c && typeof c.v === 'number') c.z = '#,##0.00'; }
+  const wb = XLSX.utils.book_new();
+  wb.Workbook = {Views:[{RTL:true}]};
+  XLSX.utils.book_append_sheet(wb, ws, 'التفصيل');
+  if(D.daily && D.daily.length){
+    const cols = ['m','e','o'].filter(k => D.daily.some(r => r[k] !== 0));
+    const a2 = [['التاريخ'].concat(cols.map(k => TR_SHIFT_LBL[k])).concat(['الإجمالي'])];
+    D.daily.forEach(r => a2.push([trDate(r.date)].concat(cols.map(k => r[k])).concat([r.total])));
+    a2.push(['الإجمالي'].concat(cols.map(k => trRound(D.daily.reduce((s,r) => s + r[k], 0)))).concat([D.total]));
+    const w2 = XLSX.utils.aoa_to_sheet(a2);
+    w2['!cols'] = [{wch:16}].concat(cols.map(() => ({wch:14}))).concat([{wch:16}]);
+    for(let R = 1; R < a2.length; R++) for(let C = 1; C <= cols.length + 1; C++){ const c = w2[XLSX.utils.encode_cell({r:R, c:C})]; if(c && typeof c.v === 'number') c.z = '#,##0.00'; }
+    XLSX.utils.book_append_sheet(wb, w2, 'ملخص يومي');
+  }
+  const safe = D.title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '-');
+  const suffix = (D.from || D.to) ? '-' + (D.from || 'البداية') + '-إلى-' + (D.to || 'اليوم') : '';
+  downloadWorkbook(wb, safe + suffix + '.xlsx');
+}
+
+// لو القيود اتغيّرت والتقرير التفصيلي مفتوح، بيتحدّث معاها
+(function(){
+  const _r = renderTreasuryReport;
+  renderTreasuryReport = function(){
+    const out = _r.apply(this, arguments);
+    try{ const ov = document.getElementById('trDetailOverlay'); if(ov && ov.classList.contains('open')) trShowDetail(); }catch(err){ console.warn('tr detail', err); }
+    return out;
+  };
+})();
 
 // أي تغيير في القيود بيعدّي على renderAll — فالتقرير بيتحدّث فورًا وهو مفتوح
 (function(){
