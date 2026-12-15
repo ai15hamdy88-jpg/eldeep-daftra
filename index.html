@@ -224,6 +224,12 @@
   .kpi .value.credit{ color:var(--credit); }
   .kpi .value.ok{ color:var(--primary-dark); }
   .kpi .value.bad{ color:var(--danger); }
+  /* تجميع دفتر الأستاذ حسب مركز التكلفة / الفرعي */
+  .ledger-grp td{ background:var(--surface-alt); font-weight:700; padding-top:10px; padding-bottom:10px; }
+  .ledger-sub td{ font-weight:700; border-top:1.5px solid var(--line, #d9d9d9); }
+  .ledger-chip{ display:inline-block; font-size:11px; padding:1px 8px; border-radius:20px; background:var(--surface-alt); color:var(--ink-soft); white-space:nowrap; }
+  #ledgerGroupSummary{ display:none; margin-bottom:14px; }
+  #ledgerGroupSummary.show{ display:block; }
   /* مربعات رصيد الخزنة الصغيرة في دفتر الأستاذ — بتظهر على الشاشة بس وبتختفي في الطباعة */
   .ledger-treasury-boxes{ display:none; grid-template-columns:repeat(3,1fr); gap:10px; margin:-8px 0 20px; }
   .ledger-treasury-boxes.show{ display:grid; }
@@ -887,14 +893,34 @@
           </div>
           <button class="btn btn-ghost" onclick="clearLedgerDates()">مسح الفترة</button>
         </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line, #ddd);">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="muted" style="font-size:12px; white-space:nowrap;">مركز التكلفة</span>
+            <select id="ledgerCcFilter" class="select-inline" style="min-width:170px;" onchange="renderLedger()"></select>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="muted" style="font-size:12px; white-space:nowrap;">الفرعي</span>
+            <select id="ledgerSubFilter" class="select-inline" style="min-width:150px;" onchange="renderLedger()"></select>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="muted" style="font-size:12px; white-space:nowrap;">تجميع حسب</span>
+            <select id="ledgerGroupMode" class="select-inline" style="min-width:150px;" onchange="renderLedger()">
+              <option value="">بدون تجميع</option>
+              <option value="cc">مركز التكلفة</option>
+              <option value="sub">الفرعي</option>
+            </select>
+          </div>
+          <button class="btn btn-ghost" onclick="clearLedgerFilters()">مسح التصفية</button>
+        </div>
       </div>
       <div class="kpi-row" id="ledgerKpis"></div>
+      <div class="card" id="ledgerGroupSummary"></div>
       <div class="ledger-treasury-boxes" id="ledgerTreasuryBoxes"></div>
       <div class="card">
         <div class="table-wrap">
           <table>
             <thead><tr>
-              <th>التاريخ</th><th>البيان</th><th class="num">مدين</th><th class="num">دائن</th>
+              <th>التاريخ</th><th>البيان</th><th>الفرعي</th><th>مركز التكلفة</th><th class="num">مدين</th><th class="num">دائن</th>
             </tr></thead>
             <tbody id="ledgerTbody"></tbody>
           </table>
@@ -2647,7 +2673,9 @@ function ledgerRowsFor(acc){
   const codes = new Set(accountCodesUnder(acc.code)), main = !acc.postable, rows = [];
   entries.forEach(e=> e.lines.forEach(l=>{ if(codes.has(l.code)){
     const la = accounts.find(a=>a.code===l.code);
-    rows.push({date:e.date, no:e.no, desc: (l.desc ? e.desc + ' — ' + l.desc : e.desc) + (main && la ? ' — ' + la.name : ''), debit:l.debit, credit:l.credit});
+    const cc  = e.compound ? (l.costCenterCode||'') : (e.costCenterCode||'');
+    const sub = e.compound ? (l.subAccountCode||'')  : (e.subAccountCode||'');
+    rows.push({date:e.date, no:e.no, desc: (l.desc ? e.desc + ' — ' + l.desc : e.desc) + (main && la ? ' — ' + la.name : ''), debit:l.debit, credit:l.credit, cc, sub});
   }}));
   rows.sort((a,b)=> a.date.localeCompare(b.date));
   return rows;
@@ -2736,6 +2764,7 @@ function initLedgerAccountCombo(){
   document.addEventListener('mousedown', ev=>{ if(!box.contains(ev.target)) box.classList.remove('open'); });
 }
 function populateLedgerSelect(){
+  populateLedgerFilters();
   initLedgerAccountCombo();
   const hid = document.getElementById('ledgerAccountSelect');
   const box = document.getElementById('ledgerAccountCombo');
@@ -2755,12 +2784,58 @@ function clearLedgerDates(){
   if(f) f.value = ''; if(t) t.value = '';
   renderLedger();
 }
+function ledgerVal(id){ const el = document.getElementById(id); return el ? el.value : ''; }
+function ledgerGroupMode(){ return ledgerVal('ledgerGroupMode'); }
+function ledgerNameOf(list, code){ const x = list.find(i=>i.code===code); return x ? x.name : code; }
+function populateLedgerFilters(){
+  const fill = (id, list, allLbl, noneLbl)=>{
+    const el = document.getElementById(id); if(!el) return;
+    const cur = el.value;
+    el.innerHTML = `<option value="">${allLbl}</option>` + list.map(i=>`<option value="${escHtml(i.code)}">${escHtml(i.code)} — ${escHtml(i.name)}</option>`).join('') + `<option value="__none">${noneLbl}</option>`;
+    el.value = (cur==='__none' || list.some(i=>i.code===cur)) ? cur : '';
+  };
+  fill('ledgerCcFilter', costCenters, 'كل مراكز التكلفة', 'بدون مركز تكلفة');
+  fill('ledgerSubFilter', subAccounts, 'كل الفرعي', 'بدون فرعي');
+}
+function clearLedgerFilters(){
+  ['ledgerCcFilter','ledgerSubFilter','ledgerGroupMode'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  renderLedger();
+}
+function ledgerFilterText(){
+  const parts = [];
+  const fc = ledgerVal('ledgerCcFilter'), fs = ledgerVal('ledgerSubFilter'), g = ledgerGroupMode();
+  if(fc) parts.push('مركز التكلفة: ' + (fc==='__none' ? 'بدون مركز تكلفة' : ledgerNameOf(costCenters, fc)));
+  if(fs) parts.push('الفرعي: ' + (fs==='__none' ? 'بدون فرعي' : ledgerNameOf(subAccounts, fs)));
+  if(g)  parts.push('مجمّع حسب: ' + (g==='cc' ? 'مركز التكلفة' : 'الفرعي'));
+  return parts.join(' — ');
+}
+function ledgerRowCcLabel(r){ return r.cc ? ledgerNameOf(costCenters, r.cc) : ''; }
+function ledgerRowSubLabel(r){ return r.sub ? ledgerNameOf(subAccounts, r.sub) : ''; }
+// بتجمّع الحركات حسب مركز التكلفة أو الفرعي، وبتحسب إجمالي ورصيد كل مجموعة
+function ledgerGroups(rows, inc, mode){
+  if(!mode) return null;
+  const list = mode==='cc' ? costCenters : subAccounts;
+  const map = new Map();
+  rows.forEach(r=>{
+    const k = (mode==='cc' ? r.cc : r.sub) || '';
+    if(!map.has(k)) map.set(k, {key:k, label: k ? (k + ' — ' + ledgerNameOf(list,k)) : (mode==='cc' ? 'بدون مركز تكلفة' : 'بدون فرعي'), rows:[], totalD:0, totalC:0});
+    const g = map.get(k); g.rows.push(r); g.totalD += r.debit; g.totalC += r.credit;
+  });
+  const arr = [...map.values()];
+  arr.forEach(g=>{ g.balance = inc ? (g.totalD-g.totalC) : (g.totalC-g.totalD); });
+  arr.sort((a,b)=> (a.key===''?1:0)-(b.key===''?1:0) || a.key.localeCompare(b.key));
+  return arr;
+}
 // بتقسّم حركات الحساب: رصيد افتتاحي (قبل "من تاريخ") + حركات الفترة المحددة
 function ledgerSplit(acc){
   const {from, to} = ledgerRange();
   const inc = (acc.type==='asset'||acc.type==='expense');
   let opening = 0; const rows = [];
-  ledgerRowsFor(acc).forEach(r=>{
+  const fc = ledgerVal('ledgerCcFilter'), fs = ledgerVal('ledgerSubFilter');
+  ledgerRowsFor(acc).filter(r=>
+    (!fc || (fc==='__none' ? !r.cc  : r.cc===fc)) &&
+    (!fs || (fs==='__none' ? !r.sub : r.sub===fs))
+  ).forEach(r=>{
     if(from && r.date < from){ opening += inc ? (r.debit-r.credit) : (r.credit-r.debit); return; }
     if(to && r.date > to) return;
     rows.push(r);
@@ -2795,36 +2870,66 @@ function renderLedger(){
   const acc = accounts.find(a=>a.code===code);
   const tbody = document.getElementById('ledgerTbody');
   const kpis = document.getElementById('ledgerKpis');
+  const sumBox = document.getElementById('ledgerGroupSummary');
   tbody.innerHTML = '';
-  if(!acc){ kpis.innerHTML=''; renderLedgerTreasuryBoxes(null); tbody.innerHTML = `<tr><td colspan="4"><div class="empty-state">لا توجد حسابات عليها قيود حتى الآن</div></td></tr>`; return; }
+  if(sumBox){ sumBox.classList.remove('show'); sumBox.innerHTML = ''; }
+  if(!acc){ kpis.innerHTML=''; renderLedgerTreasuryBoxes(null); tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state">لا توجد حسابات عليها قيود حتى الآن</div></td></tr>`; return; }
 
   const split = ledgerSplit(acc);
   const rows = split.rows;
   const hasRange = !!(split.from || split.to);
-
   const increases = (acc.type==='asset'||acc.type==='expense');
+  const mode = ledgerGroupMode();
+  const groups = ledgerGroups(rows, increases, mode);
+
   let running = 0, totalD=0, totalC=0;
-  if(rows.length===0){
-    tbody.innerHTML = `<tr><td colspan="4"><div class="empty-state">لا توجد حركة على هذا الحساب</div></td></tr>`;
-  }
-  rows.forEach(r=>{
-    running += increases ? (r.debit-r.credit) : (r.credit-r.debit);
-    totalD += r.debit; totalC += r.credit;
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
+  const rowHtml = r=> `
       <td class="num date-col">${r.date}</td>
       <td>${r.desc}</td>
+      <td>${r.sub ? `<span class="ledger-chip">${escHtml(ledgerRowSubLabel(r))}</span>` : '<span class="muted">—</span>'}</td>
+      <td>${r.cc ? `<span class="ledger-chip">${escHtml(ledgerRowCcLabel(r))}</span>` : '<span class="muted">—</span>'}</td>
       <td class="num amt-num">${r.debit? fmt(r.debit): ''}</td>
-      <td class="num amt-num">${r.credit? fmt(r.credit): ''}</td>
-    `;
-    tbody.appendChild(tr);
-  });
+      <td class="num amt-num">${r.credit? fmt(r.credit): ''}</td>`;
+  const addRow = (r, cls)=>{
+    running += increases ? (r.debit-r.credit) : (r.credit-r.debit);
+    totalD += r.debit; totalC += r.credit;
+    const tr = document.createElement('tr'); if(cls) tr.className = cls;
+    tr.innerHTML = rowHtml(r); tbody.appendChild(tr);
+  };
+
+  if(rows.length===0){
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state">لا توجد حركة على هذا الحساب</div></td></tr>`;
+  } else if(!groups){
+    rows.forEach(r=>addRow(r));
+  } else {
+    groups.forEach(g=>{
+      const h = document.createElement('tr'); h.className = 'ledger-grp';
+      h.innerHTML = `<td colspan="6">${mode==='cc' ? 'مركز التكلفة' : 'الفرعي'}: ${escHtml(g.label)} <span class="muted" style="font-weight:400;">(${g.rows.length} حركة)</span></td>`;
+      tbody.appendChild(h);
+      g.rows.forEach(r=>addRow(r));
+      const f = document.createElement('tr'); f.className = 'ledger-sub';
+      f.innerHTML = `<td></td><td>إجمالي ${escHtml(g.label)}</td><td></td><td></td><td class="num amt-num">${fmt(g.totalD)}</td><td class="num amt-num">${fmt(g.totalC)}</td>`;
+      tbody.appendChild(f);
+    });
+  }
 
   kpis.innerHTML = `
     <div class="kpi kpi-debit"><div class="label">${REPORT_SUM_ICONS.debit}إجمالي مدين</div><div class="value num">${fmt(totalD)}</div></div>
     <div class="kpi kpi-credit"><div class="label">${REPORT_SUM_ICONS.credit}إجمالي دائن</div><div class="value num">${fmt(totalC)}</div></div>
     <div class="kpi kpi-ok"><div class="label">${REPORT_SUM_ICONS.balance}${hasRange ? 'رصيد الفترة' : 'الرصيد الحالي'} — ${acc.name}</div><div class="value num">${fmt(running)}</div></div>
   `;
+
+  // ملخص المجموعات (تقرير مراكز التكلفة / الفرعي)
+  if(groups && groups.length && sumBox){
+    sumBox.innerHTML = `
+      <div style="padding:14px 16px 6px; font-weight:700;">ملخص حسب ${mode==='cc' ? 'مراكز التكلفة' : 'الفرعي'} — ${escHtml(acc.name)}</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>${mode==='cc' ? 'مركز التكلفة' : 'الفرعي'}</th><th class="num">عدد الحركات</th><th class="num">مدين</th><th class="num">دائن</th><th class="num">الرصيد</th></tr></thead>
+        <tbody>${groups.map(g=>`<tr><td>${escHtml(g.label)}</td><td class="num">${g.rows.length}</td><td class="num amt-num">${fmt(g.totalD)}</td><td class="num amt-num">${fmt(g.totalC)}</td><td class="num amt-num">${fmt(g.balance)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr style="font-weight:700;"><td>الإجمالي</td><td class="num">${rows.length}</td><td class="num amt-num">${fmt(totalD)}</td><td class="num amt-num">${fmt(totalC)}</td><td class="num amt-num">${fmt(running)}</td></tr></tfoot>
+      </table></div>`;
+    sumBox.classList.add('show');
+  }
   renderLedgerTreasuryBoxes(acc, split, running);
 }
 
@@ -2949,7 +3054,8 @@ function getLedgerData(){
     totalD += r.debit; totalC += r.credit;
     r.balance = running;
   });
-  return {acc, rows, totalD, totalC, balance: running, from: split.from, to: split.to};
+  const mode = ledgerGroupMode();
+  return {acc, rows, totalD, totalC, balance: running, from: split.from, to: split.to, mode, groups: ledgerGroups(rows, increases, mode), filterText: ledgerFilterText()};
 }
 function ledgerFileName(acc, ext){
   return ('دفتر-الأستاذ-' + acc.code + '-' + acc.name).replace(/[\\\/:*?"<>|\s]+/g,'-') + '.' + ext;
@@ -2967,16 +3073,25 @@ function exportLedgerExcel(){
     ['تاريخ التقرير', new Date().toLocaleDateString('en-GB')]
   ];
   if(d.from || d.to) aoa.push(['الفترة', ledgerRangeText(d.from, d.to)]);
+  if(d.filterText) aoa.push(['التصفية', d.filterText]);
   aoa.push([]);
-  aoa.push(['التاريخ','البيان','مدين','دائن']);
-  d.rows.forEach(r=> aoa.push([r.date, r.desc, r.debit||'', r.credit||'']));
-  aoa.push(['','الإجمالي', d.totalD, d.totalC]);
+  aoa.push(['التاريخ','البيان','الفرعي','مركز التكلفة','مدين','دائن']);
+  const line = r=> [r.date, r.desc, ledgerRowSubLabel(r), ledgerRowCcLabel(r), r.debit||'', r.credit||''];
+  if(d.groups){
+    d.groups.forEach(g=>{
+      aoa.push([(d.mode==='cc' ? 'مركز التكلفة: ' : 'الفرعي: ') + g.label]);
+      g.rows.forEach(r=> aoa.push(line(r)));
+      aoa.push(['', 'إجمالي ' + g.label, '', '', g.totalD, g.totalC]);
+    });
+  } else {
+    d.rows.forEach(r=> aoa.push(line(r)));
+  }
+  aoa.push(['','الإجمالي','','', d.totalD, d.totalC]);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [12,44,16,16].map(w=>({wch:w}));
-  ws['!merges'] = [{s:{r:0,c:0},e:{r:0,c:3}},{s:{r:1,c:0},e:{r:1,c:3}}];
-  // تنسيق الأرقام (خانتين عشريتين)
+  ws['!cols'] = [12,44,18,22,16,16].map(w=>({wch:w}));
+  ws['!merges'] = [{s:{r:0,c:0},e:{r:0,c:5}},{s:{r:1,c:0},e:{r:1,c:5}}];
   for(let R=0; R<aoa.length; R++){
-    for(let C=2; C<=3; C++){
+    for(let C=4; C<=5; C++){
       const cell = ws[XLSX.utils.encode_cell({r:R,c:C})];
       if(cell && typeof cell.v==='number') cell.z = '#,##0.00';
     }
@@ -2984,26 +3099,50 @@ function exportLedgerExcel(){
   const wb = XLSX.utils.book_new();
   wb.Workbook = {Views:[{RTL:true}]};
   XLSX.utils.book_append_sheet(wb, ws, 'دفتر الأستاذ');
+  if(d.groups){
+    const lbl = d.mode==='cc' ? 'مركز التكلفة' : 'الفرعي';
+    const sa = [[company],['ملخص ' + d.acc.name + ' حسب ' + lbl],[],[lbl,'عدد الحركات','مدين','دائن','الرصيد']];
+    d.groups.forEach(g=> sa.push([g.label, g.rows.length, g.totalD, g.totalC, g.balance]));
+    sa.push(['الإجمالي', d.rows.length, d.totalD, d.totalC, d.balance]);
+    const ws2 = XLSX.utils.aoa_to_sheet(sa);
+    ws2['!cols'] = [34,14,16,16,16].map(w=>({wch:w}));
+    for(let R=3; R<sa.length; R++) for(let C=2; C<=4; C++){
+      const cell = ws2[XLSX.utils.encode_cell({r:R,c:C})];
+      if(cell && typeof cell.v==='number') cell.z = '#,##0.00';
+    }
+    XLSX.utils.book_append_sheet(wb, ws2, 'ملخص');
+  }
   downloadWorkbook(wb, ledgerFileName(d.acc,'xlsx'));
 }
 function exportLedgerPdf(){
   const d = getLedgerData();
   if(!d){ alert('اختر حسابًا الأول'); return; }
   if(!d.rows.length){ alert('لا توجد حركة على هذا الحساب لحفظها'); return; }
-  const body = d.rows.map(r=>`<tr>
+  const trLine = r=>`<tr>
       <td class="dt">${escHtml(r.date)}</td><td>${escHtml(r.desc)}</td>
-      <td class="n">${r.debit? fmt(r.debit):''}</td><td class="n">${r.credit? fmt(r.credit):''}</td></tr>`).join('');
+      <td>${escHtml(ledgerRowSubLabel(r))}</td><td>${escHtml(ledgerRowCcLabel(r))}</td>
+      <td class="n">${r.debit? fmt(r.debit):''}</td><td class="n">${r.credit? fmt(r.credit):''}</td></tr>`;
+  let body = '';
+  if(d.groups){
+    d.groups.forEach(g=>{
+      body += `<tr><td colspan="6" style="background:#f1f1f1;font-weight:700;">${d.mode==='cc' ? 'مركز التكلفة' : 'الفرعي'}: ${escHtml(g.label)}</td></tr>`;
+      body += g.rows.map(trLine).join('');
+      body += `<tr style="font-weight:700;"><td></td><td>إجمالي ${escHtml(g.label)}</td><td></td><td></td><td class="n">${fmt(g.totalD)}</td><td class="n">${fmt(g.totalC)}</td></tr>`;
+    });
+  } else {
+    body = d.rows.map(trLine).join('');
+  }
   const tableHtml = `<table>
-    <thead><tr><th>التاريخ</th><th>البيان</th><th class="n">مدين</th><th class="n">دائن</th></tr></thead>
+    <thead><tr><th>التاريخ</th><th>البيان</th><th>الفرعي</th><th>مركز التكلفة</th><th class="n">مدين</th><th class="n">دائن</th></tr></thead>
     <tbody>${body}</tbody>
-    <tfoot><tr><td>الإجمالي</td><td></td><td class="n">${fmt(d.totalD)}</td><td class="n">${fmt(d.totalC)}</td></tr></tfoot>
+    <tfoot><tr><td>الإجمالي</td><td></td><td></td><td></td><td class="n">${fmt(d.totalD)}</td><td class="n">${fmt(d.totalC)}</td></tr></tfoot>
   </table>`;
   const sumCardsHtml = reportSumCardHtml('debit','إجمالي مدين', fmt(d.totalD))
     + reportSumCardHtml('credit','إجمالي دائن', fmt(d.totalC))
     + reportSumCardHtml('balance',(d.from||d.to) ? 'رصيد الفترة' : 'الرصيد الحالي', fmt(d.balance));
   const html = buildReportDocument({
     title: 'دفتر الأستاذ',
-    subtitleHtml: `الحساب: <b>${escHtml(d.acc.code)} — ${escHtml(d.acc.name)}</b>` + ((d.from||d.to) ? `<br>الفترة: <b>${escHtml(ledgerRangeText(d.from, d.to))}</b>` : ''),
+    subtitleHtml: `الحساب: <b>${escHtml(d.acc.code)} — ${escHtml(d.acc.name)}</b>` + ((d.from||d.to) ? `<br>الفترة: <b>${escHtml(ledgerRangeText(d.from, d.to))}</b>` : '') + (d.filterText ? `<br>${escHtml(d.filterText)}` : ''),
     metaHtml: `تاريخ التقرير: ${new Date().toLocaleDateString('en-GB')}<br>عدد الحركات: ${d.rows.length}`,
     sumCardsHtml,
     tableHtml,
