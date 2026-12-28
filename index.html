@@ -569,7 +569,7 @@
 </style>
 </head>
 <body>
-<script>if(localStorage.getItem("daftara_login_mode")!=="on")document.documentElement.classList.add("nologin");</script>
+<script>localStorage.setItem("daftara_login_mode","on");</script>
 <div id="loginOverlay">
   <div class="login-side">
     <div class="login-card">
@@ -1352,6 +1352,7 @@
           <div class="field"><label>اسم المستخدم</label><input type="text" id="usrName" dir="ltr" placeholder="مثال: ahmed" autocapitalize="none" spellcheck="false" autocomplete="off"></div>
           <div class="field"><label>كلمة المرور</label><input type="password" id="usrPass" autocomplete="new-password" placeholder="6 حروف أو أرقام على الأقل" onkeydown="if(event.key==='Enter')usrAdd()"></div>
         </div>
+        <div id="permNew"></div>
         <button class="btn btn-primary" id="usrGo" onclick="usrAdd()">+ إضافة مستخدم</button>
         <div id="usrMsg" style="min-height:20px;margin-top:8px;font-size:13px;font-weight:600;"></div>
         <div style="font-size:13px;font-weight:700;margin-top:10px;">المستخدمين المضافين</div>
@@ -1734,6 +1735,90 @@ async function clearAllEntriesRemote(){
     return {ok:true};
   }catch(e){ console.warn('تعذر حذف القيود أونلاين', e); return {ok:false, code:(e && e.code) || 'خطأ'}; }
 }
+</script>
+<style>#lmDisableBtn{display:none !important}</style>
+<script>
+/* ============================================================
+   الصلاحيات: مدير (كل حاجة) / قراءة فقط (صفحات محددة) / موقوف
+   ============================================================ */
+const PERM_PAGES = {dashboard:'لوحة التحكم', journal:'قيود اليومية', ledger:'دفتر الأستاذ', trial:'ميزان المراجعة', income:'قائمة الدخل', balance:'الميزانية العمومية', finance:'المالية', accounts:'شجرة الحسابات', treasury:'تقرير الخزنة', receipt:'إيصال استلام'};
+let PERM = null, permUsers = {};
+const permRO = () => !PERM || PERM.role !== 'admin';   // لحد ما الصلاحية تتعرف: ممنوع التعديل
+const permCan = p => !!PERM && (PERM.role === 'admin' || (PERM.role === 'viewer' && PERM.pages.includes(p)));
+const permClean = d => ({role: (d && d.role) || 'admin', pages: (d && d.pages) || []});
+
+/* منع أي كتابة على قاعدة البيانات من حساب غير المدير */
+(function(){
+  const F = firebase.firestore;
+  [[F.DocumentReference,['set','update','delete']], [F.CollectionReference,['add']], [F.WriteBatch,['commit']]].forEach(([C,names])=>{
+    names.forEach(n=>{ const orig = C.prototype[n]; C.prototype[n] = function(...a){ return permRO() ? Promise.resolve() : orig.apply(this,a); }; });
+  });
+})();
+
+async function permLoad(user){
+  const ref = db.collection('daftara_system').doc('main').collection('users').doc(user.uid);
+  const key = 'daftara_perm_' + user.uid;
+  let p = null;
+  try{ const d = await ref.get(); p = permClean(d.exists ? d.data() : null); }
+  catch(e){ try{ p = JSON.parse(localStorage.getItem(key)); }catch(_){} }
+  if(!p){ _loginMsg('تعذر التحقق من صلاحيات الحساب — اتأكد من النت وجرب تاني'); auth.signOut(); return false; }
+  if(p.role !== 'admin' && !(p.role === 'viewer' && p.pages.length)){ _loginMsg('الحساب ده موقوف — راجع المدير'); auth.signOut(); return false; }
+  PERM = p; localStorage.setItem(key, JSON.stringify(p));
+  permApply();
+  ref.onSnapshot(d=>{ if(d.metadata.fromCache) return; const n = permClean(d.exists ? d.data() : null); if(JSON.stringify(n) !== JSON.stringify(PERM)){ localStorage.setItem(key, JSON.stringify(n)); location.reload(); } }, ()=>{});
+  return true;
+}
+
+const PERM_WRITE_FNS = ['saveAccount','deleteAccount','editAccount','openAccountModal','openSubAccountModal','saveSubAccount','deleteSubAccount','openCostCenterModal','saveCostCenter','deleteCostCenter','openImportAccountsModal','openImportEntriesModal','handleAccountsFileImport','handleEntriesFileImport','openEntryModal','openCompoundModal','cmpSave','saveEntry','deleteEntry','deleteAllEntries','saveCompanyInfo','handleLogoUpload','removeLogo','handleRestoreFile','backupAllData','wipeAllData','usrAdd','fnSnap','fnDelSnap','fnClear','fnStep','rcSave','rcDelete','rcEdit','rcNew','rcLogoPick','rcLogoClear','rcLogoReset','lmDisable'];
+
+function permApply(){
+  if(document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', permApply); return; }
+  if(!permRO()) return;
+  PERM_WRITE_FNS.forEach(n=>{ if(typeof window[n] === 'function') window[n] = ()=> showToast('حسابك للقراءة فقط', true); });
+  const css = PERM_WRITE_FNS.map(n=>`[onclick^="${n}("],[onchange^="${n}("]`);
+  Object.keys(PERM_PAGES).concat('settings').filter(p=>!permCan(p)).forEach(p=> css.push(`.nav-item[data-page="${p}"]`, `#page-${p}`));
+  const st = document.createElement('style'); st.textContent = css.join(',') + '{display:none !important}'; document.head.appendChild(st);
+  // حقول الجرد والإيصال للعرض بس
+  const lock = ()=> document.querySelectorAll('#page-finance input:not([type=date]), #page-receipt input:not([type=checkbox]), #page-receipt textarea').forEach(i=>{ if(i.id!=='fnDate') i.disabled = true; });
+  lock(); new MutationObserver(lock).observe(document.body, {childList:true, subtree:true});
+  const chip = document.getElementById('syncChip'); if(chip) chip.insertAdjacentHTML('beforebegin', '<div class="date-chip">👁 قراءة فقط</div>');
+  if(!permCan('dashboard')){ const first = document.querySelector(`.nav-item[data-page="${PERM.pages[0]}"]`); if(first) first.click(); }
+}
+document.addEventListener('click', e=>{
+  const n = e.target.closest && e.target.closest('.nav-item');
+  if(n && PERM && !permCan(n.dataset.page)){ e.stopImmediatePropagation(); e.preventDefault(); showToast('مش مسموح لك تفتح الصفحة دي', true); }
+}, true);
+
+/* واجهة تحديد الصلاحيات (في الإعدادات) */
+function permFormHtml(id, p){
+  const opt = (v,t)=> `<option value="${v}"${p.role===v?' selected':''}>${t}</option>`;
+  return `<div style="margin:10px 0;padding:12px;border:1px solid var(--border);border-radius:10px;width:100%;box-sizing:border-box;">
+    <label style="font-size:13px;font-weight:700;">نوع الحساب </label>
+    <select id="role-${id}" class="rc-per" onchange="document.getElementById('pages-${id}').style.display=this.value==='viewer'?'':'none'">${opt('viewer','قراءة فقط')}${opt('admin','مدير (كل الصلاحيات)')}${opt('blocked','موقوف')}</select>
+    <div id="pages-${id}" style="margin-top:10px;${p.role==='viewer'?'':'display:none'}"><div style="font-size:12.5px;margin-bottom:6px;">الصفحات المسموح يشوفها:</div>
+    ${Object.entries(PERM_PAGES).map(([k,t])=>`<label style="display:inline-flex;gap:5px;align-items:center;margin:0 0 6px 14px;font-size:13px;"><input type="checkbox" value="${k}"${p.pages.includes(k)?' checked':''}> ${t}</label>`).join('')}</div></div>`;
+}
+function permReadForm(id){
+  const role = document.getElementById('role-'+id).value;
+  return {role, pages: role==='viewer' ? [...document.querySelectorAll(`#pages-${id} input:checked`)].map(i=>i.value) : []};
+}
+const permLabel = u => ({admin:'مدير', viewer:'قراءة فقط', blocked:'موقوف'})[permClean(u).role] || '';
+function permEdit(uid){
+  const box = document.getElementById('perm-'+uid);
+  if(box.innerHTML){ box.innerHTML = ''; return; }
+  box.innerHTML = permFormHtml(uid, permClean(permUsers[uid])) + `<button class="btn btn-primary btn-sm" onclick="permSave('${uid}')">حفظ الصلاحيات</button>`;
+}
+async function permSave(uid){
+  if(permRO()) return;
+  const p = permReadForm(uid);
+  if(p.role==='viewer' && !p.pages.length){ showToast('اختار صفحة واحدة على الأقل', true); return; }
+  try{ await USERS_COL().doc(uid).set(p, {merge:true}); showToast('تم حفظ الصلاحيات'); usrLoad(); }
+  catch(e){ showToast('تعذر حفظ الصلاحيات (' + ((e&&e.code)||'خطأ') + ')', true); }
+}
+document.addEventListener('DOMContentLoaded', ()=>{
+  const b = document.getElementById('permNew'); if(b) b.innerHTML = permFormHtml('new', {role:'viewer', pages:[]});
+  auth.onAuthStateChanged(u=>{ if(u) usrLoad(); });
+});
 </script>
 <script>
 /* ============================================================
@@ -3868,9 +3953,11 @@ document.getElementById('loginForgot').addEventListener('click', async ()=>{
 });
 if(localStorage.getItem('daftara_login_mode') === 'on'){
   // تسجيل الدخول شغّال: المزامنة مبتبدأ إلا بعد الدخول
-  auth.onAuthStateChanged(user=>{
+  auth.onAuthStateChanged(async user=>{
     const ov = document.getElementById('loginOverlay');
-    if(user){ ov.classList.add('hidden'); if(!_syncStarted){ _syncStarted = true; startFirestoreSync(); } }
+    if(user){
+      if(!(await permLoad(user))) return;
+      ov.classList.add('hidden'); if(!_syncStarted){ _syncStarted = true; startFirestoreSync(); } }
     else { ov.classList.remove('hidden'); }
   });
 } else {
@@ -5523,6 +5610,8 @@ async function usrAdd(){
   const name = document.getElementById('usrName').value.trim().toLowerCase(), pass = document.getElementById('usrPass').value, btn = document.getElementById('usrGo');
   if(!/^[a-z0-9._-]{3,30}$/.test(name)){ usrMsg('اسم المستخدم: 3 إلى 30 حرف إنجليزي صغير أو أرقام أو . _ -', 'err'); return; }
   if(pass.length < 6){ usrMsg('كلمة المرور لازم 6 حروف أو أرقام على الأقل', 'err'); return; }
+  const newPerm = permReadForm('new');
+  if(newPerm.role==='viewer' && !newPerm.pages.length){ usrMsg('اختار صفحة واحدة على الأقل', 'err'); return; }
   btn.disabled = true; usrMsg('جاري إنشاء المستخدم…');
   const email = name + USER_DOMAIN; let sec = null;
   try{
@@ -5530,8 +5619,8 @@ async function usrAdd(){
     sec = firebase.initializeApp(firebaseConfig, 'sec' + Date.now());
     const cred = await sec.auth().createUserWithEmailAndPassword(email, pass);
     const by = (auth.currentUser && auth.currentUser.email) ? usernameOf(auth.currentUser.email) : '';
-    try{ await USERS_COL().doc(cred.user.uid).set({uid:cred.user.uid, username:name, email, createdAt:Date.now(), createdBy:by}); }
-    catch(e){ usrMsg(usrErr(e), 'err'); }
+    try{ await USERS_COL().doc(cred.user.uid).set({uid:cred.user.uid, username:name, email, createdAt:Date.now(), createdBy:by, ...newPerm}); }
+    catch(e){ await cred.user.delete().catch(()=>{}); usrMsg(usrErr(e), 'err'); return; }
     await sec.auth().signOut();
     document.getElementById('usrName').value = ''; document.getElementById('usrPass').value = '';
     usrMsg('✅ تم إنشاء المستخدم «' + name + '» — يقدر يدخل بيه دلوقتي', 'ok'); usrLoad();
@@ -5543,10 +5632,14 @@ async function usrLoad(){
   try{
     const snap = await USERS_COL().get(); const list = []; snap.forEach(d=> list.push(d.data()));
     list.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
-    box.innerHTML = list.length ? list.map(u=>`<div style="display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;margin-top:6px;background:var(--surface);">
+    permUsers = {}; list.forEach(u=> permUsers[u.uid] = u);
+    box.innerHTML = list.length ? list.map(u=>`<div style="display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;margin-top:6px;background:var(--surface);flex-wrap:wrap;">
         <span style="width:30px;height:30px;border-radius:50%;background:var(--primary-soft);color:var(--primary-dark);display:flex;align-items:center;justify-content:center;font-weight:700;">${escHtml((u.username||'?').charAt(0).toUpperCase())}</span>
         <b style="font-family:'IBM Plex Mono';direction:ltr;">${escHtml(u.username||'')}</b>
-        <span class="muted" style="font-size:11.5px;margin-inline-start:auto;">${u.createdAt?new Date(u.createdAt).toLocaleDateString('ar-EG'):''}${u.createdBy?' · بواسطة '+escHtml(u.createdBy):''}</span></div>`).join('')
+        <span class="muted" style="font-size:11.5px;margin-inline-start:auto;">${u.createdAt?new Date(u.createdAt).toLocaleDateString('ar-EG'):''}${u.createdBy?' · بواسطة '+escHtml(u.createdBy):''}</span>
+        <span style="font-size:12px;font-weight:700;">${permLabel(u)}</span>
+        ${auth.currentUser && auth.currentUser.uid===u.uid ? '' : `<button class="btn btn-ghost btn-sm" onclick="permEdit('${escHtml(u.uid)}')">الصلاحيات</button>`}</div>
+        <div id="perm-${escHtml(u.uid)}"></div>`).join('')
       : '<div class="muted" style="font-size:12.5px;padding:8px 2px;">لسه ما اتضافش مستخدمين من هنا</div>';
   }catch(e){ box.innerHTML = '<div class="muted" style="font-size:12.5px;padding:8px 2px;">تعذر تحميل قايمة المستخدمين (' + escHtml((e&&e.code)||'') + ')</div>'; }
 }
