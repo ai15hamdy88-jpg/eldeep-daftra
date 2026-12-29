@@ -3728,6 +3728,7 @@ function startFirestoreSync(){
     showToast('تعذر الاتصال بقاعدة البيانات أونلاين — شغالة بالنسخة المحلية دلوقتي', true);
   });
   startEntriesIncrementalSync();
+  if(typeof fnStartSync === 'function') fnStartSync(); else window._fnPending = true;
   if(window._rcInitDone && typeof rcStartSync === 'function') rcStartSync();   // مزامنة صفحة الإيصالات
 }
 
@@ -4839,7 +4840,44 @@ const FN_KEY = 'dafatra_finance_v1';
 const FN_DENOMS = [{v:200,c:'#8e6bbd'},{v:100,c:'#3f7fbf'},{v:50,c:'#e0963f'},{v:20,c:'#4fa56b'},{v:10,c:'#c4563f'},{v:5,c:'#8a9a98'},{v:1,c:'#c9b87a'}];
 let fnStore = {counts:{}, acc:'', snaps:[]};
 function fnLoad(){ try{ const d = JSON.parse(localStorage.getItem(FN_KEY)||'null'); if(d){ fnStore.counts = d.counts||{}; fnStore.acc = d.acc||''; fnStore.snaps = Array.isArray(d.snaps)?d.snaps:[]; } }catch(e){} }
-function fnPersist(){ try{ localStorage.setItem(FN_KEY, JSON.stringify(fnStore)); }catch(e){} }
+function fnLocal(){ try{ localStorage.setItem(FN_KEY, JSON.stringify(fnStore)); }catch(e){} }
+/* مزامنة المالية مع فايرستور */
+const FN_DOC = FIRESTORE_META.collection('receipts_meta').doc('finance');
+let _fnReady = false, _fnStarted = false, _fnTimer = null, _fnDirty = false;
+try{ _fnReady = localStorage.getItem('dafatra_fn_synced') === '1'; }catch(e){}
+function fnPush(){
+  if(!_fnReady) return;
+  _fnDirty = true; clearTimeout(_fnTimer);
+  _fnTimer = setTimeout(()=>{
+    _fnDirty = false;
+    FN_DOC.set({counts:fnStore.counts, acc:fnStore.acc, snaps:fnStore.snaps, updatedAt:Date.now()})
+      .catch(e=>{ console.warn('finance sync', e); showToast('تعذر مزامنة المالية', true); });
+  }, 600);
+}
+function fnPersist(){ fnLocal(); fnPush(); }
+function fnStartSync(){
+  if(_fnStarted) return; _fnStarted = true;
+  FN_DOC.onSnapshot({includeMetadataChanges:true}, snap=>{
+    if(_fnDirty || snap.metadata.hasPendingWrites) return;
+    const first = !_fnReady;
+    if(first && snap.metadata.fromCache) return;
+    const d = snap.exists ? snap.data() : null;
+    let upload = false;
+    if(d){
+      let snaps = d.snaps || [];
+      if(first){   // أول مزامنة للجهاز: نضم الجرد المحفوظ عليه
+        const extra = fnStore.snaps.filter(x=> !snaps.some(y=>y.id===x.id));
+        if(extra.length){ snaps = snaps.concat(extra).sort((a,b)=>b.id-a.id).slice(0,30); upload = true; }
+      }
+      fnStore = {counts:d.counts||{}, acc:d.acc||'', snaps};
+      fnLocal(); fnBuildRows(); renderFinance(); renderFnSnaps();
+    } else if(!snap.metadata.fromCache){
+      upload = fnStore.snaps.length > 0 || Object.keys(fnStore.counts).length > 0;
+    }
+    if(!snap.metadata.fromCache){ _fnReady = true; try{ localStorage.setItem('dafatra_fn_synced','1'); }catch(e){} }
+    if(upload) fnPush();
+  }, err=> console.warn('finance sync', err));
+}
 function fnCounted(){ return FN_DENOMS.reduce((s,d)=> s + d.v * (parseInt(fnStore.counts[d.v],10)||0), 0); }
 function fnNotes(){ return FN_DENOMS.reduce((s,d)=> s + (parseInt(fnStore.counts[d.v],10)||0), 0); }
 
@@ -4953,6 +4991,7 @@ function renderFnSnaps(){
     <td><button class="btn btn-danger-text" onclick="fnDelSnap(${s.id})">حذف</button></td></tr>`).join('') : '<tr><td colspan="5"><div class="empty-state">لسه مفيش جرد محفوظ</div></td></tr>';
 }
 fnLoad(); fnBuildRows(); renderFinance();
+if(window._fnPending) fnStartSync();
 
 </script>
 <script>
