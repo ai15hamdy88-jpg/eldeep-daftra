@@ -1196,6 +1196,12 @@
               <div class="field-hint">بيتكتب تلقائي من المبلغ، وتقدر تعدّله بإيدك</div>
             </div>
             <div class="field"><label>وذلك عن</label><input type="text" id="rcReason" oninput="rcSet('reason',this.value)" placeholder="مثال: سلفة شهر 8-2026"></div>
+            <div class="field">
+              <label>يخص إيرادات شهر</label>
+              <select id="rcForMonth" onchange="rcSet('forMonth',this.value)"></select>
+              <label style="display:flex; gap:6px; align-items:center; margin-top:8px; cursor:pointer;"><input type="checkbox" id="rcShowMonth" onchange="rcSet('showMonth',this.checked)"> إظهار كل مبالغ الشهر وإجماليها في الإيصال</label>
+              <div class="field-hint" id="rcMonthInfo"></div>
+            </div>
           </div>
 
           <div class="card card-pad" style="margin-top:16px;">
@@ -4053,7 +4059,7 @@ function rcTafqeet(amount){
 /* ---------- حالة الإيصال الحالي ---------- */
 function rcBlank(){
   return {id:null, no:rcPad(rcStore.seq), date:rcToday(), title:'إيصال استلام نقدية', name:'', amount:'', words:'', wordsManual:false,
-          amountManual:false, reason:'', cur:'ج.م', showTable:true, rows:[{cat:'', qty:''}]};
+          amountManual:false, reason:'', forMonth:'', showMonth:true, cur:'ج.م', showTable:true, rows:[{cat:'', qty:''}]};
 }
 function rcNew(){ rcCur = rcBlank(); rcFillForm(); rcRenderRows(); rcRenderPreview(); }
 function rcRowTotal(r){ return (parseFloat(r.cat)||0) * (parseFloat(r.qty)||0); }
@@ -4064,6 +4070,8 @@ function rcFillForm(){
   g('rcNo').value = c.no; g('rcDate').value = c.date; g('rcTitle').value = c.title; g('rcName').value = c.name;
   g('rcAmount').value = c.amount; g('rcCur').value = c.cur; g('rcWords').value = c.words; g('rcReason').value = c.reason;
   g('rcShowTable').checked = !!c.showTable;
+  rcFillMonths(c.forMonth || '');
+  g('rcShowMonth').checked = c.showMonth !== false;
 }
 function rcSet(k, v){ rcCur[k] = v; rcRenderPreview(); }
 function rcAmountInput(v){ rcCur.amount = v; rcCur.amountManual = true; rcSyncWords(); rcRenderPreview(); }
@@ -4079,6 +4087,43 @@ function rcSyncAmountFromTable(){
     document.getElementById('rcAmount').value = rcCur.amount;
     rcSyncWords();
   }
+}
+
+/* ---------- الشهر اللي المبلغ يخصه ---------- */
+const RC_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+function rcMonthName(v){ const m = /^(\d{4})-(\d{2})$/.exec(v||''); return m ? RC_MONTHS[+m[2]-1] + ' ' + m[1] : ''; }
+function rcFillMonths(val){
+  const now = new Date(), list = [];
+  for(let i=2; i>=-24; i--){ const d = new Date(now.getFullYear(), now.getMonth()+i, 1); list.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')); }
+  if(val && !list.includes(val)) list.push(val);
+  const el = document.getElementById('rcForMonth');
+  el.innerHTML = '<option value="">— بدون تحديد —</option>' + list.map(v=>`<option value="${v}">${rcMonthName(v)}</option>`).join('');
+  el.value = val;
+}
+function rcNameKey(n){ return String(n||'').trim().replace(/\s+/g,' ').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي'); }
+/* كل إيصالات نفس المستلم (وبنفس العملة) اللي تخص نفس الشهر، ومعاها الإيصال الحالي */
+function rcMonthItems(c){
+  if(!c.forMonth) return [];
+  const name = rcNameKey(c.name);
+  const items = rcStore.list.filter(r => (!c.id || r.id !== c.id) && r.forMonth === c.forMonth && rcNameKey(r.name) === name && r.cur === c.cur);
+  items.push(c);
+  return items.filter(r => parseFloat(r.amount) > 0)
+    .sort((a,b)=> String(a.date).localeCompare(String(b.date)) || String(a.no).localeCompare(String(b.no), undefined, {numeric:true}));
+}
+function rcMonthTotal(items){ return items.reduce((s,r)=> s + (parseFloat(r.amount)||0), 0); }
+function rcMonthHtml(c){
+  if(c.showMonth === false) return '';
+  const items = rcMonthItems(c); if(!items.length) return '';
+  const max = 12, old = items.length > max ? items.slice(0, items.length - max + 1) : [];
+  const chips = items.slice(old.length).map(r=>`<span class="rc-chip${r===c?' cur':''}"><small dir="ltr">${escHtml((r.date||'').slice(8,10)+'/'+(r.date||'').slice(5,7))}</small> <b dir="ltr">${fmt(parseFloat(r.amount))}</b></span>`);
+  if(old.length) chips.unshift(`<span class="rc-chip"><small>${old.length} إيصال أقدم</small> <b dir="ltr">${fmt(rcMonthTotal(old))}</b></span>`);
+  return `<div class="rc-month"><div class="rc-month-hd"><span>مبالغ تخص إيرادات شهر ${rcMonthName(c.forMonth)}</span><span>الإجمالي: <span dir="ltr">${fmt(rcMonthTotal(items))}</span> ${escHtml(c.cur||'')}</span></div><div class="rc-chips">${chips.join('')}</div></div>`;
+}
+function rcMonthInfo(){
+  const el = document.getElementById('rcMonthInfo'); if(!el) return;
+  const items = rcMonthItems(rcCur);
+  el.textContent = !rcCur.forMonth ? 'اختار الشهر علشان المبلغ يتجمع مع باقي مبالغه' :
+    'إجمالي ' + rcMonthName(rcCur.forMonth) + ((rcCur.name||'').trim() ? ' لـ ' + rcCur.name.trim() : '') + ': ' + fmt(rcMonthTotal(items)) + ' (' + items.length + ' إيصال)';
 }
 
 /* ---------- جدول الفئات ---------- */
@@ -4177,6 +4222,11 @@ const RC_CSS = `
 .rc-amt .lb{ font-weight:700; font-size:1.12em; white-space:nowrap; }
 .rc-amt .words{ flex:1; border-bottom:.1em solid var(--main); font-weight:700; font-size:1em; min-height:1.5em; padding:0 .3em .1em; }
 .rc-box{ background:var(--main); color:#fff; font-weight:800; font-size:1.05em; border-radius:.55em; padding:.5em 1em; white-space:nowrap; direction:rtl; min-width:6.4em; text-align:center; }
+.rc-month{ margin-top:.55em; border:.1em solid var(--gold); border-radius:.5em; padding:.3em .6em; font-weight:700; }
+.rc-month-hd{ display:flex; justify-content:space-between; gap:1em; font-size:.95em; }
+.rc-chips{ display:flex; flex-wrap:wrap; gap:.3em; margin-top:.25em; font-size:.82em; }
+.rc-chip{ border:.08em solid var(--gold); border-radius:.4em; padding:0 .45em; background:#fff; white-space:nowrap; }
+.rc-chip.cur{ border:.15em solid var(--main); }
 .rc-bt{ display:flex; justify-content:space-between; align-items:flex-end; margin-top:auto; padding-top:1.1em; gap:1em; }
 .rc-tbl{ border-collapse:collapse; width:100%; font-size:.8em; font-weight:700; text-align:center; }
 .rc-tbl th{ background:var(--main); color:#fff; border:.08em solid var(--main); padding:.3em .4em; }
@@ -4214,6 +4264,8 @@ function rcReceiptHtml(c, b, cls){
     <div class="rc-ln-full"></div>
     <div class="rc-amt"><span class="lb">المبلغ وقدره :</span><span class="words">${escHtml(c.words||'')}</span><span class="rc-box">${amtTxt?'<span dir="ltr">'+escHtml(amtTxt)+'</span> <span>'+escHtml(c.cur||'')+'</span>':'&nbsp;'}</span></div>
     <div class="rc-r"><span class="lb">وذلك عن:</span><span class="rc-line v">${escHtml(c.reason||'')}</span></div>
+    ${c.forMonth ? `<div class="rc-r" style="margin-top:.35em;"><span class="lb">يخص إيرادات شهر:</span><span class="v">${rcMonthName(c.forMonth)}</span></div>` : ''}
+    ${rcMonthHtml(c)}
     <div class="rc-bt">
       <div class="rc-left">${tbl}<img class="rc-stamp" ${st?`src="${st}"`:'style="visibility:hidden"'} alt=""></div>
       <div class="rc-sig"><span>توقيع المستلم</span><div></div></div>
@@ -4251,7 +4303,7 @@ function rcUpdateWarn(){
 function rcRenderPreview(){
   const el = document.getElementById('rcPreview'); if(!el || !rcCur) return;
   el.innerHTML = rcReceiptHtml(rcCur, rcStore.brand, 'l1');
-  rcFit(el); rcUpdateWarn();
+  rcFit(el); rcUpdateWarn(); rcMonthInfo();
 }
 
 /* ---------- القائمة المحفوظة ---------- */
@@ -4304,14 +4356,14 @@ function rcRenderList(){
   document.getElementById('rcCount').textContent = rcStore.list.length ? '(' + rcStore.list.length + ')' : '';
   document.getElementById('rcPer').value = String(rcStore.per);
   rcSyncCopies();
-  if(!rcStore.list.length){ tb.innerHTML = '<tr><td colspan="7"><div class="empty-state">مفيش إيصالات محفوظة لسه — املأ البيانات واضغط "إضافة للقائمة"</div></td></tr>'; return; }
+  if(!rcStore.list.length){ tb.innerHTML = '<tr><td colspan="7"><div class="empty-state">مفيش إيصالات محفوظة لسه — املأ البيانات واضغط "إضافة للقائمة"</div></td></tr>'; rcRenderPreview(); return; }
   tb.innerHTML = rcStore.list.slice().reverse().map(r=>`
     <tr>
       <td><input type="checkbox" ${rcSelected.has(r.id)?'checked':''} onchange="rcToggleSel('${r.id}',this.checked)"></td>
       <td class="num">${escHtml(r.no)}</td>
       <td class="num date-col">${escHtml(rcDateFmt(r.date))}</td>
       <td>${escHtml(r.name||'—')}</td>
-      <td>${escHtml(r.reason||'—')}</td>
+      <td>${escHtml(r.reason||'—')}${r.forMonth?`<div class="muted">يخص ${rcMonthName(r.forMonth)}</div>`:''}</td>
       <td class="num amt-num">${r.amount!==''&&isFinite(parseFloat(r.amount))?fmt(parseFloat(r.amount)):'—'}</td>
       <td style="white-space:nowrap;">
         <button class="btn-edit-text" onclick="rcPrintOne('${r.id}')">طباعة</button>
@@ -4320,6 +4372,7 @@ function rcRenderList(){
       </td>
     </tr>`).join('');
   document.getElementById('rcSelAll').checked = rcSelected.size === rcStore.list.length;
+  rcRenderPreview();
 }
 
 /* ---------- الطباعة ---------- */
