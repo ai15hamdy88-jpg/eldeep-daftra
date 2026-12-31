@@ -228,7 +228,19 @@
   .kpi .value.ok{ color:var(--primary-dark); }
   .kpi .value.bad{ color:var(--danger); }
   /* تجميع دفتر الأستاذ حسب مركز التكلفة / الفرعي */
-  .ledger-grp td{ background:var(--surface-alt); font-weight:700; padding-top:10px; padding-bottom:10px; }
+  .field-row.with-shot{ grid-template-columns:minmax(0,1fr) minmax(0,130px) 56px; }
+.cmp-single{ display:grid; grid-template-columns:150px minmax(0,1fr) 56px 150px; gap:10px; align-items:end; }
+@media (max-width:640px){ .field-row.with-shot{ grid-template-columns:minmax(0,1fr) 90px 56px; } .cmp-single{ grid-template-columns:minmax(0,1fr) 56px; } }
+.shot{ position:relative; width:48px; height:42px; display:flex; align-items:center; justify-content:center; }
+.shot-empty{ border:1.5px dashed var(--border); border-radius:8px; cursor:pointer; margin:0; }
+.shot-empty input{ position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }
+.shot-empty:focus-within{ outline:2px solid currentColor; }
+.shot .shot-thumb{ width:100%; height:100%; }
+.shot-rm{ position:absolute; top:-7px; left:-7px; width:20px; height:20px; border-radius:50%; border:0; background:#A34632; color:#fff; cursor:pointer; line-height:1; padding:0; }
+.shot-thumb{ width:40px; height:40px; object-fit:cover; border-radius:6px; border:1px solid var(--border); cursor:zoom-in; vertical-align:middle; }
+.shot-fig{ margin:0 0 16px; } .shot-fig img{ max-width:100%; border-radius:8px; border:1px solid var(--border); } .shot-fig figcaption{ font-size:12.5px; margin-top:6px; }
+#imageViewOverlay{ z-index:10000; }
+.ledger-grp td{ background:var(--surface-alt); font-weight:700; padding-top:10px; padding-bottom:10px; }
   .ledger-sub td{ font-weight:700; border-top:1.5px solid var(--line, #d9d9d9); }
   .ledger-chip{ display:inline-block; font-size:11px; padding:1px 8px; border-radius:20px; background:var(--surface-alt); color:var(--ink-soft); white-space:nowrap; }
   #ledgerGroupSummary{ display:none; margin-bottom:14px; }
@@ -925,7 +937,7 @@
         <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn btn-ghost" onclick="openImportEntriesModal()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg> استيراد قيود</button><button class="btn btn-ghost" onclick="exportEntriesExcel()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 21V9M7 14l5-5 5 5M5 3h14"/></svg> حفظ Excel</button><button class="btn btn-ghost" onclick="exportEntriesJson()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 21V9M7 14l5-5 5 5M5 3h14"/></svg> حفظ بصيغة البرنامج</button><button class="btn btn-ghost" style="color:#dc2626; border-color:#dc2626;" onclick="deleteAllEntries()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6h16Z"/></svg> حذف كل القيود</button><button class="btn btn-primary" onclick="openEntryModal()">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           إضافة قيد
-        </button><button class="btn btn-ghost" onclick="openCompoundModal()" title="قيد بطرف واحد (زي الخزنة) وسطور موزّعة على مراكز تكلفة">⊞ قيد مزدوج</button></div>
+        </button><button class="btn btn-ghost" onclick="openReportImport()" title="ارفع تقرير الإيرادات أو المصروفات PDF والقيد يتجهز لوحده">📄 استيراد تقرير الفروع</button><button class="btn btn-ghost" onclick="openCompoundModal()" title="قيد بطرف واحد (زي الخزنة) وسطور موزّعة على مراكز تكلفة">⊞ قيد مزدوج</button></div>
       </div>
       <div class="card" style="padding:14px 16px; margin-bottom:14px;">
         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
@@ -1010,11 +1022,12 @@
       <div class="kpi-row" id="ledgerKpis"></div>
       <div class="card" id="ledgerGroupSummary"></div>
       <div class="ledger-treasury-boxes" id="ledgerTreasuryBoxes"></div>
+      <div style="margin-bottom:8px;"><button type="button" class="btn btn-ghost btn-sm" onclick="openLedgerShots()">📎 كل صور الحساب</button></div>
       <div class="card">
         <div class="table-wrap">
           <table>
             <thead><tr>
-              <th>التاريخ</th><th>البيان</th><th>الفرعي</th><th>مركز التكلفة</th><th class="num">مدين</th><th class="num">دائن</th>
+              <th>التاريخ</th><th>البيان</th><th>الفرعي</th><th>مركز التكلفة</th><th class="num">مدين</th><th class="num">دائن</th><th>الصور</th>
             </tr></thead>
             <tbody id="ledgerTbody"></tbody>
           </table>
@@ -1506,20 +1519,22 @@
         <div class="field"><label>البيان</label><input id="entDesc" placeholder="وصف مختصر للعملية"></div>
       </div>
 
-      <div class="field-row">
+      <div class="field-row with-shot">
         <div class="field">
           <label>من حساب <span class="muted" style="font-weight:400;">(الجانب المدين)</span></label>
           <div class="combo" data-combo="entFrom"><input type="text" class="combo-input" autocomplete="off" placeholder="اكتب أول حرف من اسم الحساب..."><input type="hidden" id="entFrom"><div class="combo-list"></div></div>
         </div>
         <div class="field"><label>مدين</label><input type="number" id="entDebit" min="0" step="0.01" placeholder="0.00" oninput="updateEntryStatus()"></div>
+        <div class="field shot-field"><label>صورة</label><div id="entFromShot"></div></div>
       </div>
 
-      <div class="field-row">
+      <div class="field-row with-shot">
         <div class="field">
           <label>الى حساب <span class="muted" style="font-weight:400;">(الجانب الدائن)</span></label>
           <div class="combo" data-combo="entTo"><input type="text" class="combo-input" autocomplete="off" placeholder="اكتب أول حرف من اسم الحساب..."><input type="hidden" id="entTo"><div class="combo-list"></div></div>
         </div>
         <div class="field"><label>دائن</label><input type="number" id="entCredit" min="0" step="0.01" placeholder="0.00" oninput="updateEntryStatus()"></div>
+        <div class="field shot-field"><label>صورة</label><div id="entToShot"></div></div>
       </div>
 
       <div class="field-row">
@@ -1528,13 +1543,13 @@
           <div class="combo" data-combo="entSubAccount"><input type="text" class="combo-input" autocomplete="off" placeholder="اكتب للبحث أو اختر..."><input type="hidden" id="entSubAccount"><div class="combo-list"></div></div>
         </div>
         <div class="field">
-          <label>مركز التكلفة</label>
+          <label>مركز التكلفة <span class="muted" style="font-weight:400;">(اختياري)</span></label>
           <div class="combo" data-combo="entCostCenter"><input type="text" class="combo-input" autocomplete="off" placeholder="اكتب للبحث أو اختر..."><input type="hidden" id="entCostCenter"><div class="combo-list"></div></div>
         </div>
       </div>
 
       <div class="field">
-        <label>صورة مرفقة (اختياري)</label>
+        <label>صورة عامة للعملية كلها (اختياري)</label>
         <input type="file" id="entImageInput" accept="image/*" onchange="onEntImagePicked(this)">
         <div id="entImagePreview" style="margin-top:8px;"></div>
       </div>
@@ -1556,28 +1571,30 @@
   <div class="modal wide" style="max-width:1080px;">
     <div class="modal-head"><h3 id="cmpTitle">قيد مزدوج</h3><button class="modal-close" onclick="closeModal('compoundOverlay')">✕</button></div>
     <div class="modal-body">
+      <div id="cmpImportNote" style="display:none;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px;line-height:1.8;"></div>
       <div class="field-row">
         <div class="field"><label>التاريخ</label><input type="date" id="cmpDate"></div>
         <div class="field"><label>البيان العام</label><input id="cmpDesc" placeholder="مثال: مصروفات اليوم من الخزنة"></div>
       </div>
       <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:12px;">
         <div style="font-size:12px;color:var(--ink-faint);margin-bottom:8px;">الطرف الواحد (زي الخزنة) — إجماليه بيتحسب تلقائي من السطور تحت</div>
-        <div style="display:grid;grid-template-columns:150px 1fr 170px;gap:10px;align-items:end;">
+        <div class="cmp-single">
           <div class="field" style="margin:0;"><label>جانب الطرف الواحد</label>
             <select id="cmpSide" class="rc-per" style="width:100%;padding:9px 10px;" onchange="cmpSetSide(this.value)"><option value="credit">دائن</option><option value="debit">مدين</option></select></div>
           <div class="field" style="margin:0;"><label>الحساب</label><div class="combo" id="cmpSingleBox"><input type="text" class="combo-input" autocomplete="off" placeholder="اكتب اسم أو كود الحساب (مثال: الخزنة)..."><div class="combo-list"></div></div></div>
+          <div class="field shot-field" style="margin:0;"><label>صورة</label><div id="cmpSingleShot"></div></div>
           <div class="field" style="margin:0;"><label>الإجمالي</label><div id="cmpSingleTot" class="num" style="font-weight:700;font-size:18px;padding:7px 4px;direction:ltr;text-align:right;">0.00</div></div>
         </div>
       </div>
       <div class="table-wrap" style="overflow:visible;">
         <table class="rc-rows" style="width:100%;table-layout:auto;">
-          <thead><tr><th>#</th><th style="min-width:210px;">الحساب <span id="cmpLineSideLbl" class="muted"></span></th><th style="min-width:170px;">البيان</th><th style="width:120px;">المبلغ</th><th style="min-width:150px;">مركز التكلفة</th><th style="min-width:130px;">الفرعي</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th style="min-width:210px;">الحساب <span id="cmpLineSideLbl" class="muted"></span></th><th style="width:64px;">صورة</th><th style="min-width:170px;">البيان</th><th style="width:120px;">المبلغ</th><th style="min-width:150px;">مركز التكلفة</th><th style="min-width:130px;">الفرعي</th><th></th></tr></thead>
           <tbody id="cmpLines"></tbody>
         </table>
       </div>
       <div style="margin:10px 0 4px;"><button type="button" class="btn btn-ghost btn-sm" onclick="cmpAddLine()">+ إضافة سطر</button></div>
       <div class="field" style="margin-top:10px;">
-        <label>صورة مرفقة (اختياري)</label>
+        <label>صورة عامة للعملية كلها (اختياري)</label>
         <input type="file" id="cmpImgIn" accept="image/*" onchange="cmpPickImage(this)">
         <div id="cmpImgPrev" style="margin-top:8px;"></div>
       </div>
@@ -1589,6 +1606,18 @@
     <div class="modal-foot">
       <button class="btn btn-ghost" onclick="closeModal('compoundOverlay')">إلغاء</button>
       <button class="btn btn-primary" id="cmpSave" onclick="cmpSave()">ترحيل</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: IMPORT REVENUE REPORT ===================== -->
+<div class="overlay" id="reportImportOverlay">
+  <div class="modal">
+    <div class="modal-head"><h3>استيراد تقرير الفروع</h3><button class="modal-close" onclick="closeModal('reportImportOverlay')">✕</button></div>
+    <div class="modal-body">
+      <p style="font-size:12.5px;color:var(--ink-faint);margin-top:0;">ارفعي تقرير كل الفروع (إيرادات أو مصروفات). القيد بيتفتح للمراجعة، ومش بيترحّل غير لما تضغطي "ترحيل".</p>
+      <input type="file" id="reportImportFile" accept="application/pdf,image/*" onchange="handleReportFile(this)">
+      <div id="reportImportStatus" role="status" style="margin-top:12px;font-size:13px;"></div>
     </div>
   </div>
 </div>
@@ -1618,8 +1647,8 @@
 
 <div class="overlay" id="imageViewOverlay">
   <div class="modal wide">
-    <div class="modal-head"><h3>الصورة المرفقة بالقيد</h3><button class="modal-close" onclick="closeModal('imageViewOverlay')">✕</button></div>
-    <div class="modal-body" style="text-align:center;"><img id="imageViewImg" style="max-width:100%; border-radius:8px; border:1px solid var(--border);"></div>
+    <div class="modal-head"><h3 id="imageViewTitle">الصور المرفقة</h3><button class="modal-close" onclick="closeModal('imageViewOverlay')">✕</button></div>
+    <div class="modal-body" id="imageViewList" style="text-align:center; max-height:75vh; overflow:auto;"></div>
   </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1778,7 +1807,7 @@ async function permLoad(user){
   return true;
 }
 
-const PERM_WRITE_FNS = ['saveAccount','deleteAccount','editAccount','openAccountModal','openSubAccountModal','saveSubAccount','deleteSubAccount','openCostCenterModal','saveCostCenter','deleteCostCenter','openImportAccountsModal','openImportEntriesModal','handleAccountsFileImport','handleEntriesFileImport','openEntryModal','openCompoundModal','cmpSave','saveEntry','deleteEntry','deleteAllEntries','saveCompanyInfo','handleLogoUpload','removeLogo','handleRestoreFile','backupAllData','wipeAllData','usrAdd','fnSnap','fnDelSnap','fnClear','fnStep','rcSave','rcDelete','rcEdit','rcNew','rcLogoPick','rcLogoClear','rcLogoReset','lmDisable'];
+const PERM_WRITE_FNS = ['saveAccount','deleteAccount','editAccount','openAccountModal','openSubAccountModal','saveSubAccount','deleteSubAccount','openCostCenterModal','saveCostCenter','deleteCostCenter','openImportAccountsModal','openImportEntriesModal','openReportImport','handleAccountsFileImport','handleEntriesFileImport','openEntryModal','openCompoundModal','cmpSave','saveEntry','deleteEntry','deleteAllEntries','saveCompanyInfo','handleLogoUpload','removeLogo','handleRestoreFile','backupAllData','wipeAllData','usrAdd','fnSnap','fnDelSnap','fnClear','fnStep','rcSave','rcDelete','rcEdit','rcNew','rcLogoPick','rcLogoClear','rcLogoReset','lmDisable'];
 
 function permApply(){
   if(document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', permApply); return; }
@@ -2408,6 +2437,93 @@ document.addEventListener('keydown', ev=>{
 });
 
 let editingEntryId = null, entImageData = null;
+
+/* ============================================================
+   صورة لكل حساب في القيد
+   ============================================================ */
+let entShots = [null, null];
+const SHOT_LIMIT = 850000;   // حد مستند فايرستور حوالي 1 ميجا
+const safeImg = v => typeof v === 'string' && /^data:image\/[a-z+]+;base64,[A-Za-z0-9+\/=]+$/.test(v);
+
+function shotBox(el, get, set){
+  const v = get();
+  el.innerHTML = safeImg(v)
+    ? `<div class="shot"><img class="shot-thumb" src="${v}" alt="الصورة المرفقة" data-cap="الصورة المرفقة"><button type="button" class="shot-rm" title="إزالة الصورة">×</button></div>`
+    : `<label class="shot shot-empty" title="أرفق صورة">📷<input type="file" accept="image/*"></label>`;
+  const inp = el.querySelector('input'), rm = el.querySelector('.shot-rm');
+  if(rm) rm.onclick = ()=>{ set(null); shotBox(el, get, set); };
+  if(inp) inp.onchange = async ev=>{
+    ev.stopPropagation();
+    const f = inp.files[0]; if(!f) return;
+    try{ set(await compressImage(f)); shotBox(el, get, set); }
+    catch(err){ alert('تعذر قراءة الصورة: ' + err.message); inp.value = ''; }
+  };
+}
+function renderEntShots(){
+  ['entFromShot','entToShot'].forEach((id,i)=> shotBox(document.getElementById(id), ()=>entShots[i], v=>{ entShots[i] = v; }));
+}
+function shrinkImage(src){
+  return new Promise((res,rej)=>{
+    const img = new Image();
+    img.onload = ()=>{ const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width*0.82)); c.height = Math.max(1, Math.round(img.height*0.82));
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(img,0,0,c.width,c.height);
+      res(c.toDataURL('image/jpeg', 0.65)); };
+    img.onerror = ()=> rej(new Error('صورة غير صالحة')); img.src = src;
+  });
+}
+// بيصغّر أكبر صورة لحد ما القيد كله يدخل في المساحة المسموحة
+async function shotsFit(holders){
+  const size = ()=> holders.reduce((s,h)=> s + (h.image ? h.image.length : 0), 0);
+  try{
+    while(size() > SHOT_LIMIT){
+      const big = holders.filter(h=>h.image).sort((a,b)=>b.image.length-a.image.length)[0];
+      if(big.image.length < 45000) break;
+      const next = await shrinkImage(big.image);
+      if(next.length >= big.image.length) break;
+      big.image = next;
+    }
+  }catch(e){ console.warn(e); }
+  if(size() <= SHOT_LIMIT) return true;
+  alert('الصور في القيد ده كتير على المساحة المسموحة — شيلي صورة أو قسّمي القيد على قيدين');
+  return false;
+}
+
+function entryImages(e){
+  const name = c => { const a = accounts.find(x=>x.code===c); return a ? a.code + ' — ' + a.name : c; };
+  const out = (e.lines||[]).filter(l=>safeImg(l.image)).map(l=>({src:l.image, label:name(l.code)}));
+  if(safeImg(e.image)) out.push({src:e.image, label:'صورة عامة للعملية'});
+  return out;
+}
+function thumbs(list){
+  return (list||[]).filter(x=>safeImg(x.src)).map(x=>`<img class="shot-thumb" src="${x.src}" alt="${escHtml(x.label)}" data-cap="${escHtml(x.label)}">`).join(' ');
+}
+function printImgs(list){
+  return (list||[]).filter(x=>safeImg(x.src)).map(x=>`<img src="${x.src}" style="max-width:90px;max-height:90px;margin:2px;">`).join('');
+}
+function lineThumb(e, l){
+  if(!l || !safeImg(l.image)) return '';
+  const a = accounts.find(x=>x.code===l.code);
+  return `<div style="margin-top:4px">${thumbs([{src:l.image, label:e.no + ' — ' + (a ? a.name : l.code)}])}</div>`;
+}
+function openShots(title, items){
+  items = (items||[]).filter(x=>safeImg(x.src));
+  if(!items.length){ showToast('مفيش صور متسجلة', true); return; }
+  document.getElementById('imageViewTitle').textContent = title;
+  document.getElementById('imageViewList').innerHTML = items.map(x=>
+    `<figure class="shot-fig"><img src="${x.src}" alt="${escHtml(x.label)}"><figcaption>${escHtml(x.label)} — <a href="${x.src}" download="صورة.jpg">تحميل</a></figcaption></figure>`).join('');
+  document.getElementById('imageViewOverlay').classList.add('open');
+}
+function openLedgerShots(){
+  const d = getLedgerData(); if(!d){ showToast('اختاري حساب الأول', true); return; }
+  const seen = new Set(), items = [];
+  d.rows.forEach(r=> r.imgs.forEach(x=>{ if(x.general){ if(seen.has(x.general)) return; seen.add(x.general); } items.push(x); }));
+  openShots('صور حساب ' + d.acc.name, items);
+}
+document.addEventListener('click', ev=>{
+  const t = ev.target;
+  if(t && t.classList && t.classList.contains('shot-thumb')){ ev.stopPropagation(); openShots(t.dataset.cap, [{src:t.getAttribute('src'), label:t.dataset.cap}]); }
+}, true);
 function compressImage(file){
   return new Promise((res,rej)=>{
     const fr = new FileReader();
@@ -2431,9 +2547,8 @@ async function onEntImagePicked(inp){
   catch(err){ alert('تعذر قراءة الصورة: '+err.message); inp.value=''; }
 }
 function viewEntryImage(id){
-  const e = entries.find(x=>String(x.id)===String(id)); if(!e || !e.image) return;
-  document.getElementById('imageViewImg').src = e.image;
-  document.getElementById('imageViewOverlay').classList.add('open');
+  const e = entries.find(x=>String(x.id)===String(id)); if(!e) return;
+  openShots('صور العملية ' + e.no, entryImages(e));
 }
 function openEntryModal(editId){
   initCombos();
@@ -2451,6 +2566,8 @@ function openEntryModal(editId){
   entImageData = e && e.image ? e.image : null;
   document.getElementById('entImageInput').value = '';
   renderEntImagePreview();
+  entShots = [ (e && e.lines && e.lines[0] && e.lines[0].image) || null, (e && e.lines && e.lines[1] && e.lines[1].image) || null ];
+  renderEntShots();
   updateEntryStatus();
   document.getElementById('entryOverlay').classList.add('open');
   setTimeout(()=>document.getElementById('entDesc').focus(), 30);
@@ -2496,7 +2613,7 @@ function importEntriesRows(rows){
     const to = findByCodeOrName(posts, r.to); if(!to) return bad(r,`حساب "الى" غير موجود أو غير فرعي ("${r.to||''}")`);
     if(from.code===to.code) return bad(r,'من حساب والى حساب نفس الحساب');
     const sub = findByCodeOrName(subAccounts, r.sub); if(!sub) return bad(r,`الفرعي غير موجود ("${r.sub||''}")`);
-    const cc = findByCodeOrName(costCenters, r.cc); if(!cc) return bad(r,`مركز التكلفة غير موجود ("${r.cc||''}")`);
+    const cc = String(r.cc||'').trim() ? findByCodeOrName(costCenters, r.cc) : {code:''}; if(!cc) return bad(r,`مركز التكلفة غير موجود ("${r.cc||''}")`);
     let debit = parseAmount(r.debit), credit = parseAmount(r.credit);
     if(isNaN(debit) && isNaN(credit)) return bad(r,'المبلغ فاضي');
     if(isNaN(debit)) debit = credit; if(isNaN(credit)) credit = debit;
@@ -2505,6 +2622,7 @@ function importEntriesRows(rows){
     const newEntry = { id:entrySeq, no:'JE-'+String(entrySeq).padStart(4,'0'), date, desc:String(r.desc).trim(), fromCode:from.code, toCode:to.code,
       amount:debit, subAccountCode:sub.code, costCenterCode:cc.code, image:r.image||null, lines:[{code:from.code,debit,credit:0},{code:to.code,debit:0,credit:debit}] };
     if(r.compound && Array.isArray(r.lines) && r.lines.length>=2){ newEntry.lines = r.lines; newEntry.compound = true; }
+    else if(Array.isArray(r.lines)) newEntry.lines.forEach((l,i)=>{ if(r.lines[i] && r.lines[i].image) l.image = r.lines[i].image; });
     entries.push(newEntry); addedEntries.push(newEntry);
     entrySeq++; added++;
   });
@@ -2592,7 +2710,7 @@ function exportEntriesExcel(){
 }
 function exportEntriesJson(){
   if(!entries.length){ alert('لا توجد قيود لحفظها'); return; }
-  const data = { entries: entries.map(e=>({no:e.no, date:e.date, desc:e.desc, fromCode:e.fromCode, toCode:e.toCode, amount:e.amount, subAccountCode:e.subAccountCode, costCenterCode:e.costCenterCode, image:e.image||null, compound:!!e.compound, lines:e.compound?e.lines:undefined})),
+  const data = { entries: entries.map(e=>({no:e.no, date:e.date, desc:e.desc, fromCode:e.fromCode, toCode:e.toCode, amount:e.amount, subAccountCode:e.subAccountCode, costCenterCode:e.costCenterCode, image:e.image||null, compound:!!e.compound, lines:(e.compound || (e.lines||[]).some(l=>l.image))?e.lines:undefined})),
     subAccounts, costCenters };
   downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}), 'قيود-اليومية.json');
 }
@@ -2616,7 +2734,6 @@ function updateEntryStatus(){
   else if(!from) msg = 'من فضلك اختر "من حساب"';
   else if(!to) msg = 'من فضلك اختر "الى حساب"';
   else if(from===to) msg = 'من حساب والى حساب لا يمكن أن يكونا نفس الحساب';
-  else if(!cc) msg = 'من فضلك اختر مركز التكلفة';
   // المبلغ لازم يتكتب — ولو اتكتب 0 يتقبل (معناه إن الحساب ده معملش حركة/إيراد في اليوم ده)
   else if(debitRaw==='' || isNaN(parseFloat(debitRaw))) msg = 'من فضلك أدخل مبلغ المدين (اكتب 0 لو مفيش حركة في اليوم ده)';
   else if(creditRaw==='' || isNaN(parseFloat(creditRaw))) msg = 'من فضلك أدخل مبلغ الدائن (اكتب 0 لو مفيش حركة في اليوم ده)';
@@ -2624,7 +2741,7 @@ function updateEntryStatus(){
   else if(Math.abs(debit-credit)>=0.005) msg = 'القيد غير متزن — المدين (' + fmt(debit) + ') لا يساوي الدائن (' + fmt(credit) + ')';
 
   const ok = !msg;
-  diffEl.textContent = ok ? (debit===0 && credit===0 ? 'القيد بمبلغ صفر ✓ جاهز للترحيل (يوم من غير حركة)' : 'القيد متزن ✓ جاهز للترحيل') : msg;
+  diffEl.textContent = ok ? (debit===0 && credit===0 ? 'القيد بمبلغ صفر ✓ جاهز للترحيل (يوم من غير حركة)' : 'القيد متزن ✓ جاهز للترحيل') + (cc ? '' : ' — تنبيه: انتي مسجلتيش مركز التكلفة') : msg;
   diffEl.className = 'num ' + (ok ? 'diff-ok':'diff-bad');
   document.getElementById('saveEntryBtn').disabled = !ok;
   return ok;
@@ -2637,9 +2754,9 @@ document.addEventListener('change', (ev)=>{
   if(ev.target && ev.target.closest && ev.target.closest('#entryOverlay')) updateEntryStatus();
 });
 
-function saveEntry(){
+async function saveEntry(){
   if(!updateEntryStatus()){
-    alert('لا يمكن الترحيل — لازم تكمل كل بيانات القيد (التاريخ، البيان، من حساب، الى حساب، مركز التكلفة) ويكون المدين مساوي للدائن');
+    alert('لا يمكن الترحيل — لازم تكمل كل بيانات القيد (التاريخ، البيان، من حساب، الى حساب) ويكون المدين مساوي للدائن');
     return;
   }
   const date = document.getElementById('entDate').value;
@@ -2652,16 +2769,22 @@ function saveEntry(){
   const credit = parseFloat(document.getElementById('entCredit').value)||0;
 
   const lines = [{code:fromCode, debit, credit:0}, {code:toCode, debit:0, credit}];
+  const general = {image: entImageData};
+  lines.forEach((l,i)=>{ if(entShots[i]) l.image = entShots[i]; });
+  const editId = editingEntryId;
+  if(!await shotsFit([general, ...lines])) return;
+  if(editId !== editingEntryId || !document.getElementById('entryOverlay').classList.contains('open')) return;
   const cur = editingEntryId ? entries.find(x=>String(x.id)===String(editingEntryId)) : null;
   let savedEntry;
-  if(cur){ Object.assign(cur, {date, desc, fromCode, toCode, amount:debit, subAccountCode, costCenterCode, lines, image:entImageData}); savedEntry = cur; }
-  else { savedEntry = { id:entrySeq, no:'JE-'+String(entrySeq).padStart(4,'0'), date, desc, fromCode, toCode, amount:debit, subAccountCode, costCenterCode, lines, image:entImageData };
+  if(cur){ Object.assign(cur, {date, desc, fromCode, toCode, amount:debit, subAccountCode, costCenterCode, lines, image:general.image}); savedEntry = cur; }
+  else { savedEntry = { id:entrySeq, no:'JE-'+String(entrySeq).padStart(4,'0'), date, desc, fromCode, toCode, amount:debit, subAccountCode, costCenterCode, lines, image:general.image };
     entries.push(savedEntry); entrySeq++; }
   editingEntryId = null;
   closeModal('entryOverlay');
   renderAll();
   pushEntryRemote(savedEntry);
-  if(!subAccountCode) showToast('تم ترحيل القيد — تنبيه: لسه مكتبتش حاجة في البند الفرعي', true);
+  const missing = [!costCenterCode && 'مركز التكلفة', !subAccountCode && 'البند الفرعي'].filter(Boolean);
+  if(missing.length) showToast('تم ترحيل القيد — تنبيه: انتي مسجلتيش ' + missing.join(' ولا '), true);
 }
 
 function entryIdArg(id){ return /^\d+$/.test(String(id)) ? String(id) : "'" + String(id).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;') + "'"; }
@@ -2860,7 +2983,8 @@ function ledgerRowsFor(acc){
     const la = accounts.find(a=>a.code===l.code);
     const cc  = e.compound ? (l.costCenterCode||'') : (e.costCenterCode||'');
     const sub = e.compound ? (l.subAccountCode||'')  : (e.subAccountCode||'');
-    rows.push({date:e.date, no:e.no, desc: (l.desc ? e.desc + ' — ' + l.desc : e.desc) + (main && la ? ' — ' + la.name : ''), debit:l.debit, credit:l.credit, cc, sub});
+    rows.push({date:e.date, no:e.no, desc: (l.desc ? e.desc + ' — ' + l.desc : e.desc) + (main && la ? ' — ' + la.name : ''), debit:l.debit, credit:l.credit, cc, sub,
+      imgs: [l.image && {src:l.image, label:e.no + ' — ' + e.date + ' — ' + (la ? la.name : l.code)}, e.image && {src:e.image, label:e.no + ' — ' + e.date + ' — صورة عامة للعملية', general:e.no}].filter(Boolean)});
   }}));
   rows.sort((a,b)=> a.date.localeCompare(b.date));
   return rows;
@@ -3058,7 +3182,7 @@ function renderLedger(){
   const sumBox = document.getElementById('ledgerGroupSummary');
   tbody.innerHTML = '';
   if(sumBox){ sumBox.classList.remove('show'); sumBox.innerHTML = ''; }
-  if(!acc){ kpis.innerHTML=''; renderLedgerTreasuryBoxes(null); tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state">لا توجد حسابات عليها قيود حتى الآن</div></td></tr>`; return; }
+  if(!acc){ kpis.innerHTML=''; renderLedgerTreasuryBoxes(null); tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">لا توجد حسابات عليها قيود حتى الآن</div></td></tr>`; return; }
 
   const split = ledgerSplit(acc);
   const rows = split.rows;
@@ -3074,7 +3198,8 @@ function renderLedger(){
       <td>${r.sub ? `<span class="ledger-chip">${escHtml(ledgerRowSubLabel(r))}</span>` : '<span class="muted">—</span>'}</td>
       <td>${r.cc ? `<span class="ledger-chip">${escHtml(ledgerRowCcLabel(r))}</span>` : '<span class="muted">—</span>'}</td>
       <td class="num amt-num">${r.debit? fmt(r.debit): ''}</td>
-      <td class="num amt-num">${r.credit? fmt(r.credit): ''}</td>`;
+      <td class="num amt-num">${r.credit? fmt(r.credit): ''}</td>
+      <td>${thumbs(r.imgs)}</td>`;
   const addRow = (r, cls)=>{
     running += increases ? (r.debit-r.credit) : (r.credit-r.debit);
     totalD += r.debit; totalC += r.credit;
@@ -3083,17 +3208,17 @@ function renderLedger(){
   };
 
   if(rows.length===0){
-    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state">لا توجد حركة على هذا الحساب</div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">لا توجد حركة على هذا الحساب</div></td></tr>`;
   } else if(!groups){
     rows.forEach(r=>addRow(r));
   } else {
     groups.forEach(g=>{
       const h = document.createElement('tr'); h.className = 'ledger-grp';
-      h.innerHTML = `<td colspan="6">${mode==='cc' ? 'مركز التكلفة' : 'الفرعي'}: ${escHtml(g.label)} <span class="muted" style="font-weight:400;">(${g.rows.length} حركة)</span></td>`;
+      h.innerHTML = `<td colspan="7">${mode==='cc' ? 'مركز التكلفة' : 'الفرعي'}: ${escHtml(g.label)} <span class="muted" style="font-weight:400;">(${g.rows.length} حركة)</span></td>`;
       tbody.appendChild(h);
       g.rows.forEach(r=>addRow(r));
       const f = document.createElement('tr'); f.className = 'ledger-sub';
-      f.innerHTML = `<td></td><td>إجمالي ${escHtml(g.label)}</td><td></td><td></td><td class="num amt-num">${fmt(g.totalD)}</td><td class="num amt-num">${fmt(g.totalC)}</td>`;
+      f.innerHTML = `<td></td><td>إجمالي ${escHtml(g.label)}</td><td></td><td></td><td class="num amt-num">${fmt(g.totalD)}</td><td class="num amt-num">${fmt(g.totalC)}</td><td></td>`;
       tbody.appendChild(f);
     });
   }
@@ -3303,24 +3428,25 @@ function exportLedgerPdf(){
   const d = getLedgerData();
   if(!d){ alert('اختر حسابًا الأول'); return; }
   if(!d.rows.length){ alert('لا توجد حركة على هذا الحساب لحفظها'); return; }
+  const hasImg = d.rows.some(r=>r.imgs.length), span = hasImg ? 7 : 6, pad = hasImg ? '<td></td>' : '';
   const trLine = r=>`<tr>
       <td class="dt">${escHtml(r.date)}</td><td>${escHtml(r.desc)}</td>
       <td>${escHtml(ledgerRowSubLabel(r))}</td><td>${escHtml(ledgerRowCcLabel(r))}</td>
-      <td class="n">${r.debit? fmt(r.debit):''}</td><td class="n">${r.credit? fmt(r.credit):''}</td></tr>`;
+      <td class="n">${r.debit? fmt(r.debit):''}</td><td class="n">${r.credit? fmt(r.credit):''}</td>${hasImg ? '<td>'+printImgs(r.imgs)+'</td>' : ''}</tr>`;
   let body = '';
   if(d.groups){
     d.groups.forEach(g=>{
-      body += `<tr><td colspan="6" style="background:#f1f1f1;font-weight:700;">${d.mode==='cc' ? 'مركز التكلفة' : 'الفرعي'}: ${escHtml(g.label)}</td></tr>`;
+      body += `<tr><td colspan="${span}" style="background:#f1f1f1;font-weight:700;">${d.mode==='cc' ? 'مركز التكلفة' : 'الفرعي'}: ${escHtml(g.label)}</td></tr>`;
       body += g.rows.map(trLine).join('');
-      body += `<tr style="font-weight:700;"><td></td><td>إجمالي ${escHtml(g.label)}</td><td></td><td></td><td class="n">${fmt(g.totalD)}</td><td class="n">${fmt(g.totalC)}</td></tr>`;
+      body += `<tr style="font-weight:700;"><td></td><td>إجمالي ${escHtml(g.label)}</td><td></td><td></td><td class="n">${fmt(g.totalD)}</td><td class="n">${fmt(g.totalC)}</td>${pad}</tr>`;
     });
   } else {
     body = d.rows.map(trLine).join('');
   }
   const tableHtml = `<table>
-    <thead><tr><th>التاريخ</th><th>البيان</th><th>الفرعي</th><th>مركز التكلفة</th><th class="n">مدين</th><th class="n">دائن</th></tr></thead>
+    <thead><tr><th>التاريخ</th><th>البيان</th><th>الفرعي</th><th>مركز التكلفة</th><th class="n">مدين</th><th class="n">دائن</th>${hasImg ? '<th>الصور</th>' : ''}</tr></thead>
     <tbody>${body}</tbody>
-    <tfoot><tr><td>الإجمالي</td><td></td><td></td><td></td><td class="n">${fmt(d.totalD)}</td><td class="n">${fmt(d.totalC)}</td></tr></tfoot>
+    <tfoot><tr><td>الإجمالي</td><td></td><td></td><td></td><td class="n">${fmt(d.totalD)}</td><td class="n">${fmt(d.totalC)}</td>${pad}</tr></tfoot>
   </table>`;
   const sumCardsHtml = reportSumCardHtml('debit','إجمالي مدين', fmt(d.totalD))
     + reportSumCardHtml('credit','إجمالي دائن', fmt(d.totalC))
@@ -5393,12 +5519,13 @@ coStartup();
 /* ============================================================
    قيد مزدوج: طرف واحد (مثلاً الخزنة) + سطور، كل سطر له بيان ومبلغ ومركز تكلفة
    ============================================================ */
+let cmpSingleImg = null, cmpAllowOne = false;
 let cmpEditingId = null, cmpImage = null, cmpSide = 'credit', cmpSingle = '', cmpLines = [];
 const entLineCC  = (e,l)=> e.compound ? (l.costCenterCode||'') : (e.costCenterCode||'');
 const entLineSub = (e,l)=> e.compound ? (l.subAccountCode||'') : (e.subAccountCode||'');
 function cmpItems(){ return postableAccounts().map(a=>({code:a.code, name:a.name})); }
 const cmpLabel = it => it.code + ' — ' + it.name;
-const cmpNewLine = l => ({code:(l&&l.code)||'', desc:(l&&l.desc)||'', amount:(l&&l.amount!=null)?l.amount:'', cc:(l&&l.cc)||'', sub:(l&&l.sub)||''});
+const cmpNewLine = l => ({code:(l&&l.code)||'', desc:(l&&l.desc)||'', amount:(l&&l.amount!=null)?l.amount:'', cc:(l&&l.cc)||'', sub:(l&&l.sub)||'', image:(l&&l.image)||null});
 
 /* كومبو بحث عن حساب (عام) */
 function cmpInitCombo(box, getCode, setCode){
@@ -5431,12 +5558,14 @@ function cmpRenderLines(){
   body.innerHTML = cmpLines.map((l,i)=>`<tr data-i="${i}">
     <td style="width:30px;color:var(--ink-faint);font-size:12px;">${i+1}</td>
     <td><div class="combo" data-lc="${i}"><input type="text" class="combo-input" autocomplete="off" placeholder="اكتب اسم الحساب..."><div class="combo-list"></div></div></td>
+    <td><div data-shot="${i}"></div></td>
     <td><input type="text" class="cmp-desc" value="${escHtml(l.desc)}" placeholder="مثال: فاتورة الكهرباء"></td>
     <td><input type="number" min="0" step="0.01" class="cmp-amt" value="${l.amount}" placeholder="0.00"></td>
-    <td><select class="cmp-cc">${cmpOpts(costCenters, l.cc, '— مركز التكلفة —')}</select></td>
+    <td><select class="cmp-cc">${cmpOpts(costCenters, l.cc, '— بدون مركز تكلفة —')}</select></td>
     <td><select class="cmp-sub">${cmpOpts(subAccounts, l.sub, '— اختياري —')}</select></td>
     <td style="width:30px;"><button type="button" class="rm-line" onclick="cmpDelLine(${i})" title="حذف السطر">×</button></td></tr>`).join('');
   body.querySelectorAll('[data-lc]').forEach(box=>{ const i = +box.dataset.lc; cmpInitCombo(box, ()=>cmpLines[i].code, c=>{ cmpLines[i].code = c; }); });
+  body.querySelectorAll('[data-shot]').forEach(el=>{ const l = cmpLines[+el.dataset.shot]; shotBox(el, ()=>l.image, v=>{ l.image = v; }); });
   cmpStatus();
 }
 document.addEventListener('input', ev=>{
@@ -5463,19 +5592,20 @@ function cmpStatus(){
   document.getElementById('cmpSingleTot').textContent = fmt(tot); document.getElementById('cmpTotL').textContent = fmt(tot);
   let msg = null;
   if(!date) msg = 'من فضلك أدخل التاريخ'; else if(!desc) msg = 'من فضلك أدخل البيان العام'; else if(!cmpSingle) msg = 'اختر حساب الطرف الواحد (مثلاً الخزنة)';
-  else if(cmpLines.length < 2) msg = 'ضيف سطرين على الأقل (لو سطر واحد استخدم "إضافة قيد" العادي)';
-  else { const bad = cmpLines.findIndex(l=>!l.code); const noAmt = cmpLines.findIndex(l=>!(String(l.amount==null?'':l.amount).trim()!=='' && parseFloat(l.amount)>=0)); const noCC = cmpLines.findIndex(l=>!l.cc); const same = cmpLines.findIndex(l=>l.code && l.code===cmpSingle);
-    if(bad>=0) msg = 'السطر ' + (bad+1) + ': اختر الحساب'; else if(noAmt>=0) msg = 'السطر ' + (noAmt+1) + ': اكتب المبلغ (اكتب 0 لو مفيش حركة)'; else if(noCC>=0) msg = 'السطر ' + (noCC+1) + ': اختر مركز التكلفة';
+  else if(cmpLines.length < (cmpAllowOne ? 1 : 2)) msg = 'ضيف سطرين على الأقل (لو سطر واحد استخدم "إضافة قيد" العادي)';
+  else { const bad = cmpLines.findIndex(l=>!l.code); const noAmt = cmpLines.findIndex(l=>!(String(l.amount==null?'':l.amount).trim()!=='' && parseFloat(l.amount)>=0)); const noCC = []; cmpLines.forEach((l,i)=>{ if(!l.cc) noCC.push(i+1); }); const same = cmpLines.findIndex(l=>l.code && l.code===cmpSingle);
+    if(bad>=0) msg = 'السطر ' + (bad+1) + ': اختر الحساب'; else if(noAmt>=0) msg = 'السطر ' + (noAmt+1) + ': اكتب المبلغ (اكتب 0 لو مفيش حركة)';
     else if(same>=0) msg = 'السطر ' + (same+1) + ': نفس حساب الطرف الواحد'; }
   const el = document.getElementById('cmpMsg'), ok = !msg;
-  el.textContent = ok ? 'القيد متزن ✓ (' + fmt(tot) + ') جاهز للترحيل' : msg; el.className = 'num ' + (ok?'diff-ok':'diff-bad'); document.getElementById('cmpSave').disabled = !ok;
+  const noCcNow = cmpLines.map((l,i)=>l.cc?0:i+1).filter(Boolean);
+  el.textContent = ok ? 'القيد متزن ✓ (' + fmt(tot) + ') جاهز للترحيل' + (noCcNow.length ? ' — تنبيه: مفيش مركز تكلفة في السطر ' + noCcNow.join('، ') : '') : msg; el.className = 'num ' + (ok?'diff-ok':'diff-bad'); document.getElementById('cmpSave').disabled = !ok;
   return ok;
 }
 function openCompoundModal(editId){
   const e = editId ? entries.find(x=>String(x.id)===String(editId)) : null;
   document.getElementById('cmpTitle').textContent = e ? 'تعديل القيد ' + e.no : 'قيد مزدوج';
   document.getElementById('cmpSave').textContent = e ? 'حفظ التعديل' : 'ترحيل';
-  cmpEditingId = e ? e.id : null; cmpImage = e && e.image ? e.image : null;
+  cmpEditingId = e ? e.id : null; cmpAllowOne = !!e && (e.lines||[]).length === 2; document.getElementById('cmpImportNote').style.display = 'none'; cmpImage = e && e.image ? e.image : null;
   if(e){
     const L = e.lines||[], dl = L.filter(l=>l.debit>0), cl = L.filter(l=>l.credit>0);
     let single, rest, side;
@@ -5486,36 +5616,234 @@ function openCompoundModal(editId){
     }
     else { showToast('القيد ده بصيغة قديمة (أكتر من طرف على الجهتين) — احذفه واعمله من جديد', true); return; }
     cmpSide = side; cmpSingle = single.code;
-    cmpLines = rest.map(l=>cmpNewLine({code:l.code, desc:l.desc, amount:(side==='credit'?l.debit:l.credit), cc:l.costCenterCode||e.costCenterCode||'', sub:l.subAccountCode||e.subAccountCode||''}));
+    cmpLines = rest.map(l=>cmpNewLine({code:l.code, desc:l.desc, amount:(side==='credit'?l.debit:l.credit), cc:l.costCenterCode||e.costCenterCode||'', sub:l.subAccountCode||e.subAccountCode||'', image:l.image}));
+    cmpSingleImg = single.image || null;
     document.getElementById('cmpDate').value = e.date; document.getElementById('cmpDesc').value = e.desc;
   } else {
-    cmpSide = 'credit'; cmpSingle = ''; cmpLines = [cmpNewLine(), cmpNewLine()];
+    cmpSide = 'credit'; cmpSingle = ''; cmpSingleImg = null; cmpLines = [cmpNewLine(), cmpNewLine()];
     document.getElementById('cmpDate').value = new Date().toISOString().slice(0,10); document.getElementById('cmpDesc').value = '';
   }
   document.getElementById('cmpSide').value = cmpSide;
   cmpInitCombo(document.getElementById('cmpSingleBox'), ()=>cmpSingle, c=>{ cmpSingle = c; });
-  cmpRenderImage(); cmpRenderLines(); document.getElementById('compoundOverlay').classList.add('open');
+  cmpRenderImage(); shotBox(document.getElementById('cmpSingleShot'), ()=>cmpSingleImg, v=>{ cmpSingleImg = v; }); cmpRenderLines(); document.getElementById('compoundOverlay').classList.add('open');
   setTimeout(()=>document.getElementById('cmpDesc').focus(), 30);
 }
 function cmpRenderImage(){
   document.getElementById('cmpImgPrev').innerHTML = cmpImage ? `<img src="${cmpImage}" style="max-height:90px;border:1px solid var(--border);border-radius:8px;display:block;"><button type="button" class="btn-danger-text" onclick="cmpImage=null;document.getElementById('cmpImgIn').value='';cmpRenderImage()">إزالة المرفق</button>` : '';
 }
 async function cmpPickImage(inp){ const f = inp.files[0]; if(!f) return; try{ cmpImage = await compressImage(f); cmpRenderImage(); }catch(err){ alert('تعذر قراءة الصورة: ' + err.message); inp.value = ''; } }
-function cmpSave(){
+async function cmpSave(){
   if(!cmpStatus()){ alert('لا يمكن الترحيل — راجع بيانات القيد'); return; }
   const date = document.getElementById('cmpDate').value, desc = document.getElementById('cmpDesc').value.trim(), total = cmpTotal();
   const r2 = v => Math.round(v*100)/100, isCr = cmpSide === 'credit';
-  const body = cmpLines.map(l=>({code:l.code, debit: isCr ? r2(parseFloat(l.amount)) : 0, credit: isCr ? 0 : r2(parseFloat(l.amount)), desc:(l.desc||'').trim(), costCenterCode:l.cc, subAccountCode:l.sub||''}));
-  const single = {code:cmpSingle, debit: isCr ? 0 : total, credit: isCr ? total : 0, desc:'', costCenterCode:'', subAccountCode:''};
+  const body = cmpLines.map(l=>({code:l.code, debit: isCr ? r2(parseFloat(l.amount)) : 0, credit: isCr ? 0 : r2(parseFloat(l.amount)), desc:(l.desc||'').trim(), costCenterCode:l.cc, subAccountCode:l.sub||'', ...(l.image ? {image:l.image} : {})}));
+  const single = {code:cmpSingle, debit: isCr ? 0 : total, credit: isCr ? total : 0, desc:'', costCenterCode:'', subAccountCode:'', ...(cmpSingleImg ? {image:cmpSingleImg} : {})};
   const lines = isCr ? body.concat([single]) : [single].concat(body);
   const ccs = [...new Set(body.map(l=>l.costCenterCode))], subs = [...new Set(body.map(l=>l.subAccountCode))];
   const data = {date, desc, fromCode: isCr ? body[0].code : cmpSingle, toCode: isCr ? cmpSingle : body[0].code, amount: total,
     subAccountCode: subs.length===1 ? subs[0] : '', costCenterCode: ccs.length===1 ? ccs[0] : '', lines, image:cmpImage, compound:true};
+  const general = {image: cmpImage}, editId = cmpEditingId;
+  if(!await shotsFit([general, ...lines])) return;
+  if(editId !== cmpEditingId || !document.getElementById('compoundOverlay').classList.contains('open')) return;
+  data.image = general.image;
   const cur = cmpEditingId ? entries.find(x=>String(x.id)===String(cmpEditingId)) : null; let saved;
   if(cur){ Object.assign(cur, data); saved = cur; }
   else { saved = Object.assign({id:entrySeq, no:'JE-'+String(entrySeq).padStart(4,'0')}, data); entries.push(saved); entrySeq++; }
   cmpEditingId = null; closeModal('compoundOverlay'); renderAll(); pushEntryRemote(saved);
-  showToast('تم ترحيل القيد (' + body.length + ' سطور بإجمالي ' + fmt(total) + ')');
+  const noCc = body.map((l,i)=>l.costCenterCode?0:i+1).filter(Boolean);
+  showToast('تم ترحيل القيد (' + body.length + ' سطور بإجمالي ' + fmt(total) + ')' + (noCc.length ? ' — تنبيه: انتي مسجلتيش مركز التكلفة في السطر ' + noCc.join('، ') : ''), noCc.length>0);
+}
+
+
+/* ============================================================
+   استيراد تقرير إيرادات الفروع (PDF صورة) → قيد مزدوج
+   ============================================================ */
+const RI_CASH = '1103', RI_DESC = 'اجمالى ايردات';
+const RI_EXP_DESC = 'اجمالى مصروفات الافرع', RI_EXP_CODE = '5106', RI_EXP_NAME = 'مصروفات افرع';
+// بداية رقم الإيصال بتستخدم لو اسم الفرع ماتقراش
+const RI_BRANCHES = [
+  {name:'الزراعين',  code:'41', receipt:'111', re:/زراع|راعين/},
+  {name:'الجامعه',   code:'42', receipt:'140', re:/جامع/},
+  {name:'صلاح سالم', code:'43', receipt:'150', re:/صلاح|سالم/},
+  {name:'العروبه',   code:'44', receipt:'180', re:/عروب/}
+];
+let riDays = [], riBusy = false;
+
+function riScript(src){
+  return new Promise((res,rej)=>{
+    const s = document.createElement('script'); s.src = src;
+    s.onload = res; s.onerror = ()=>{ s.remove(); rej(new Error('تعذر تحميل أداة القراءة — اتأكدي من الإنترنت')); };
+    document.head.appendChild(s);
+  });
+}
+function openReportImport(){
+  document.getElementById('reportImportOverlay').classList.add('open');
+  if(!riBusy && !riDays.length) document.getElementById('reportImportStatus').textContent = '';
+}
+async function riPages(file, scale){
+  if(file.type.startsWith('image/')){
+    const img = await createImageBitmap(file), c = document.createElement('canvas');
+    const k = 794*scale/img.width; c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return [c];
+  }
+  if(!window.pdfjsLib) await riScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer(), isEvalSupported:false}).promise;
+  const out = [];
+  for(let i=1;i<=pdf.numPages;i++){
+    const page = await pdf.getPage(i), vp = page.getViewport({scale});
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    await page.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
+    out.push(c);
+  }
+  return out;
+}
+function riClean(t){ return toEnDigits(t).replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g,''); }
+// كل سطر: النص + كل كلمة ومكانها الأفقي (من 0 شمال لـ 1 يمين)
+async function riOcr(worker, pages, say){
+  const lines = [];
+  for(let i=0;i<pages.length;i++){
+    say('بقرا الصفحة ' + (i+1) + ' من ' + pages.length + '…');
+    const {data} = await worker.recognize(pages[i]), W = pages[i].width;
+    data.lines.forEach(l=> lines.push({text:riClean(l.text), words:l.words.map(w=>({t:riClean(w.text), x:(w.bbox.x0+w.bbox.x1)/2/W}))}));
+  }
+  return lines;
+}
+function riParse(lines){
+  const num = t => parseFloat(t.replace(/[,-]/g,''));
+  const isNum = t => /^-?\d[\d,]*(\.\d+)?-?$/.test(t);
+  const dateRe = /(\d{1,2})\/(\d{1,2})\/(\d{4})/g;
+  const iso = m => m[3] + '-' + m[2].padStart(2,'0') + '-' + m[1].padStart(2,'0');
+  const period = lines.map(l=>[...l.text.matchAll(dateRe)]).find(m=>m.length>=2);
+  const oneDay = period && iso(period[0]) === iso(period[1]) ? iso(period[0]) : '';
+  const col = (line, a, b) => line.words.filter(w=>w.x>a && w.x<b).map(w=>w.t).join(' ');
+  const rows = [], problems = []; let cards = null, inDetails = false;
+  lines.forEach(line=>{
+    if(!inDetails){
+      // كروت الإجماليات (أول سطر أرقام): الإيرادات أقصى اليمين وجنبها المصروفات
+      const n = line.words.filter(w=>isNum(w.t));
+      if(!cards && n.length>=2 && !/[\/:]/.test(line.text)){
+        const at = (a,b) => { const w = n.find(w=>w.x>a && w.x<b); return w ? num(w.t) : null; };
+        cards = {rev: at(0.74,1), exp: at(0.50,0.74)};
+      }
+      if(/تفاصيل/.test(line.text)) inDetails = true;
+      return;
+    }
+    // أعمدة التفاصيل: الإيصال 0.33–0.45، المبلغ 0.46–0.60، العملية 0.60–0.71، الفرع/البند 0.71–0.86
+    const amt = line.words.find(w=>w.x>0.46 && w.x<0.60 && isNum(w.t));
+    if(!amt || /صفحة|تقرير/.test(line.text)) return;
+    const receipt = (line.words.find(w=>w.x>0.33 && w.x<0.45 && /^\d{3,9}$/.test(w.t)) || {}).t || '';
+    const dm = [...line.text.matchAll(dateRe)];
+    const known = RI_BRANCHES.find(b=>b.re.test(line.text)) || RI_BRANCHES.find(b=>receipt.length>=6 && receipt.startsWith(b.receipt)) || null;
+    if(!receipt && !known && !dm.length && !/مصروف|يراد/.test(line.text)) return;
+    const amount = num(amt.t), op = col(line,0.60,0.71);
+    const kind = /مصر|منصرف/.test(op) ? 'exp' : /يراد/.test(op) ? 'rev' : (cards && cards.rev === 0) || (!known && !receipt) ? 'exp' : 'rev';
+    const date = dm.length ? iso(dm[0]) : (oneDay || (rows.length ? rows[rows.length-1].date : ''));
+    const row = {kind, date, amount, receipt};
+    if(kind === 'exp') row.item = col(line,0.71,0.87).replace(/[^\u0600-\u06FF ]/g,'').trim();
+    else {
+      const sh = line.text.match(/(?:^|\s)(ص|م)(?=\s|$)/);
+      row.branch = known; row.shift = sh ? (sh[1]==='ص' ? 1 : 2) : 0;
+      if(!known || !sh) problems.push('سطر مبلغه ' + fmt(amount) + ': ماعرفتش أحدد ' + (!known ? 'الفرع' : 'الشفت') + '، اختاري الحساب بنفسك');
+    }
+    rows.push(row);
+  });
+  [['rev','الإيرادات'],['exp','المصروفات']].forEach(([kind,label])=>{
+    const list = rows.filter(x=>x.kind===kind), total = cards ? cards[kind] : null;
+    const sum = Math.round(list.reduce((s,x)=>s+x.amount,0)*100)/100;
+    if(total===null){ if(list.length) problems.push('ماعرفتش أقرا إجمالي ' + label + ' — راجعي المبالغ بنفسك'); }
+    else if(Math.abs(total - sum) >= 0.005) problems.push('مجموع سطور ' + label + ' ' + fmt(sum) + ' مش مطابق لإجمالي التقرير ' + fmt(total));
+  });
+  if(rows.some(x=>!x.date)) problems.push('فيه سطر تاريخه ماتقراش');
+  return {rows, problems};
+}
+async function riRead(file, say){
+  if(!window.Tesseract) await riScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  const worker = await Tesseract.createWorker(['ara','eng'], 1);
+  try{
+    await worker.setParameters({tessedit_pageseg_mode:'6'});
+    let best = null;
+    // لو القراءة فيها مشكلة، بنجرب دقة تانية وناخد الأحسن
+    for(const scale of [2, 2.5, 2.78]){
+      const r = riParse(await riOcr(worker, await riPages(file, scale), say));
+      const score = x => x.rows.length ? x.problems.length : 1000;
+      if(!best || score(r) < score(best)) best = r;
+      if(!score(best)) break;
+      say('بتأكد من القراءة…');
+    }
+    return best;
+  } finally { await worker.terminate(); }
+}
+function riCostCenter(name){
+  const c = costCenters.find(x=>normAr(x.name).includes(normAr(name)));
+  return c ? c.code : '';
+}
+async function handleReportFile(inp){
+  const file = inp.files[0]; if(!file || riBusy) return;
+  const st = document.getElementById('reportImportStatus'), say = t => { st.textContent = t; };
+  riBusy = true; riDays = []; inp.disabled = true;
+  try{
+    say('بقرا الملف… أول مرة ممكن تاخد وقت أطول');
+    const r = await riRead(file, say);
+    if(!r.rows.length) throw new Error('ماعرفتش أقرا أي سطر من الملف');
+    const problems = r.problems;
+    const groups = {};
+    r.rows.forEach(x=> (groups[x.date + '|' + x.kind] = groups[x.date + '|' + x.kind] || []).push(x));
+    riDays = Object.keys(groups).sort().map(k=>({date:groups[k][0].date, kind:groups[k][0].kind, rows:groups[k], problems}));
+    riRenderDays();
+    if(riDays.length === 1) riOpenDay(0);
+  }catch(e){ console.warn(e); say('⚠️ ' + (e && e.message || 'تعذر قراءة الملف')); }
+  finally{ riBusy = false; inp.disabled = false; inp.value = ''; }
+}
+function riRenderDays(){
+  document.getElementById('reportImportStatus').innerHTML = riDays.map((d,i)=>
+    `<div style="margin-bottom:8px;"><button type="button" class="btn btn-ghost btn-sm" onclick="riOpenDay(${i})">راجعي قيد ${d.kind==='exp' ? 'مصروفات' : 'إيرادات'} ${escHtml(d.date || 'بدون تاريخ')}</button> <span class="muted">${d.rows.length} سطور بإجمالي ${fmt(d.rows.reduce((s,x)=>s+x.amount,0))}</span></div>`).join('');
+}
+function riExpenseLine(x, problems){
+  // بند "مصروفات افرع" على 5106، وأي بند تاني بندور على حساب مصروف بنفس الاسم
+  const item = normAr(x.item || ''), posts = postableAccounts();
+  const main = !item || item.includes('افرع');
+  const acc = main ? posts.find(a=>a.code===RI_EXP_CODE) : posts.find(a=>a.type==='expense' && normAr(a.name)===item);
+  if(!acc) problems.push(main ? 'الحساب ' + RI_EXP_CODE + ' مش موجود في شجرة الحسابات' : 'البند "' + x.item + '" ملوش حساب بنفس الاسم، اختاريه بنفسك');
+  const cc = riCostCenter(main ? RI_EXP_NAME : x.item);
+  if(!cc && main) problems.push('مركز التكلفة "' + RI_EXP_NAME + '" مش موجود');
+  return cmpNewLine({code: acc ? acc.code : '', amount:x.amount, cc, desc: main ? '' : x.item});
+}
+function riOpenDay(i){
+  const d = riDays[i]; if(!d) return;
+  const problems = d.problems.slice(), codes = [], isExp = d.kind === 'exp';
+  if(!isExp) d.rows.sort((a,b)=> (a.branch ? a.branch.code : '99').localeCompare(b.branch ? b.branch.code : '99') || a.shift-b.shift);
+  const lines = d.rows.map(x=>{
+    if(isExp){ const l = riExpenseLine(x, problems); if(l.code) codes.push(l.code); return l; }
+    const cc = x.branch ? riCostCenter(x.branch.name) : '';
+    if(!x.branch || !x.shift) return cmpNewLine({amount:x.amount, cc});
+    const code = x.branch.code + '0' + x.shift;
+    if(codes.includes(code)) problems.push('الحساب ' + code + ' متكرر في نفس اليوم');
+    codes.push(code);
+    const ok = postableAccounts().some(a=>a.code===code);
+    if(!ok) problems.push('الحساب ' + code + ' مش موجود في شجرة الحسابات');
+    if(!cc) problems.push('مركز التكلفة "' + x.branch.name + '" مش موجود');
+    return cmpNewLine({code: ok ? code : '', amount:x.amount, cc});
+  });
+  const dup = entries.find(e=> e.date===d.date && (e.lines||[]).some(l=>(isExp ? l.debit : l.credit)>0 && codes.includes(l.code)));
+  if(dup) problems.unshift((isExp ? 'مصروفات' : 'إيرادات') + ' يوم ' + d.date + ' فيه قيد متسجل ليها قبل كده (' + dup.no + ') — اتأكدي إنك مش بتكرريه');
+  closeModal('reportImportOverlay');
+  openCompoundModal();
+  document.getElementById('cmpTitle').textContent = isExp ? 'قيد مصروفات من التقرير' : 'قيد إيرادات من التقرير';
+  document.getElementById('cmpDate').value = d.date;
+  document.getElementById('cmpDesc').value = isExp ? RI_EXP_DESC : RI_DESC;
+  cmpSide = isExp ? 'credit' : 'debit'; document.getElementById('cmpSide').value = cmpSide; cmpAllowOne = true;
+  cmpSingle = postableAccounts().some(a=>a.code===RI_CASH) ? RI_CASH : '';
+  if(!cmpSingle) problems.push('حساب الخزنة ' + RI_CASH + ' مش موجود');
+  cmpLines = lines;
+  cmpInitCombo(document.getElementById('cmpSingleBox'), ()=>cmpSingle, c=>{ cmpSingle = c; });
+  cmpRenderLines();
+  const note = document.getElementById('cmpImportNote');
+  note.style.display = '';
+  note.style.cssText += problems.length ? ';background:#FBEAE5;color:#8A2F1F;' : ';background:#E5F3EE;color:#0E6B5F;';
+  note.innerHTML = problems.length ? '⚠️ راجعي قبل الترحيل:<br>' + problems.map(escHtml).join('<br>')
+    : '✓ مجموع السطور مطابق لإجمالي التقرير. راجعي التاريخ والمبالغ وبعدين رحّلي.';
 }
 
 /* ---- ربط القيد المزدوج بباقي النظام ---- */
@@ -5569,11 +5897,11 @@ renderJournal = function(){
   if(filtered.length===0){ tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state">لا توجد نتائج مطابقة لبحثك</div></td></tr>`; return; }
   const dash = '<span class="muted">—</span>', nameOf = (list,c)=>{ const x = list.find(i=>i.code===c); return x ? x.name : ''; };
   const accTxt = c => { const a = accounts.find(x=>x.code===c); return a ? a.code+' — '+a.name : c; };
-  const actions = e => `<button class="btn-edit-text" onclick="openEntryModal(${e.id})">تعديل</button> <button class="btn-danger-text" onclick="deleteEntry(${entryIdArg(e.id)})">حذف</button>${e.image?`<div><button class="btn-edit-text" onclick="viewEntryImage(${e.id})">📎 عرض المرفق</button></div>`:''}`;
+  const actions = e => `<button class="btn-edit-text" onclick="openEntryModal(${e.id})">تعديل</button> <button class="btn-danger-text" onclick="deleteEntry(${entryIdArg(e.id)})">حذف</button>${entryImages(e).length?`<div><button class="btn-edit-text" onclick="viewEntryImage(${entryIdArg(e.id)})">📎 صور العملية (${entryImages(e).length})</button></div>`:''}`;
   filtered.slice().sort((a,b)=> a.date.localeCompare(b.date) || a.id-b.id).forEach(e=>{
     if(!e.compound){
       const sub = nameOf(subAccounts,e.subAccountCode), cc = nameOf(costCenters,e.costCenterCode), tr = document.createElement('tr'); tr.className = 'je-row';
-      tr.innerHTML = `<td class="num date-col">${e.date}</td><td>${e.desc}<div class="muted" style="font-size:11px;margin-top:3px;">${e.no}</div></td><td>${accTxt(e.fromCode)}</td><td>${accTxt(e.toCode)}</td><td>${sub||dash}</td><td>${cc||dash}</td><td class="num debit">${fmt(e.amount)}</td><td class="num credit">${fmt(e.amount)}</td><td style="white-space:nowrap">${actions(e)}</td>`;
+      tr.innerHTML = `<td class="num date-col">${e.date}</td><td>${e.desc}<div class="muted" style="font-size:11px;margin-top:3px;">${e.no}</div></td><td>${accTxt(e.fromCode)}${lineThumb(e,(e.lines||[])[0])}</td><td>${accTxt(e.toCode)}${lineThumb(e,(e.lines||[])[1])}</td><td>${sub||dash}</td><td>${cc||dash}</td><td class="num debit">${fmt(e.amount)}</td><td class="num credit">${fmt(e.amount)}</td><td style="white-space:nowrap">${actions(e)}</td>`;
       tbody.appendChild(tr); return;
     }
     const L = e.lines||[], n = L.length;
@@ -5582,7 +5910,7 @@ renderJournal = function(){
       const note = l.desc ? `<div class="muted" style="font-size:11px;margin-top:2px;">${escHtml(l.desc)}</div>` : '';
       let cells = '';
       if(k===0) cells += `<td class="num date-col" rowspan="${n}">${e.date}</td><td rowspan="${n}">${e.desc} <span class="pill pill-group" style="font-size:10.5px;">قيد مزدوج</span><div class="muted" style="font-size:11px;margin-top:3px;">${e.no}</div></td>`;
-      cells += `<td>${l.debit>0 ? accTxt(l.code)+note : ''}</td><td>${l.credit>0 ? accTxt(l.code)+note : ''}</td><td>${nameOf(subAccounts,l.subAccountCode)||dash}</td><td>${nameOf(costCenters,l.costCenterCode)||dash}</td><td class="num debit">${l.debit>0?fmt(l.debit):''}</td><td class="num credit">${l.credit>0?fmt(l.credit):''}</td>`;
+      cells += `<td>${l.debit>0 || (!l.credit && l.code!==e.toCode) ? accTxt(l.code)+note+lineThumb(e,l) : ''}</td><td>${l.credit>0 || (!l.debit && l.code===e.toCode) ? accTxt(l.code)+note+lineThumb(e,l) : ''}</td><td>${nameOf(subAccounts,l.subAccountCode)||dash}</td><td>${nameOf(costCenters,l.costCenterCode)||dash}</td><td class="num debit">${l.debit>0?fmt(l.debit):''}</td><td class="num credit">${l.credit>0?fmt(l.credit):''}</td>`;
       if(k===0) cells += `<td style="white-space:nowrap" rowspan="${n}">${actions(e)}</td>`;
       tr.innerHTML = cells; tbody.appendChild(tr);
     });
@@ -6064,7 +6392,8 @@ function trDetailBuild(kind, key, shift){
         }
       }
       rows.push({date:e.date, no:e.no || '', acc:acc.name, branch, sh, desc:(l.desc || e.desc || ''),
-        cc: trCCName(l.costCenterCode || e.costCenterCode), amount: trRound(amt)});
+        cc: trCCName(l.costCenterCode || e.costCenterCode), amount: trRound(amt),
+        imgs: [l.image && {src:l.image, label:(e.no||'') + ' — ' + acc.name}, e.image && {src:e.image, label:(e.no||'') + ' — صورة عامة للعملية'}].filter(Boolean)});
     });
   });
   rows.sort((a,b) => a.date.localeCompare(b.date) || String(a.no).localeCompare(String(b.no)));
@@ -6107,6 +6436,7 @@ function trDetailHtml(D){
       + '</tbody><tfoot><tr class="tot"><td>الإجمالي</td>' + cols.map(k => N(D.daily.reduce((s,r) => s + r[k], 0))).join('') + N(D.total) + '</tr></tfoot></table>';
   }
 
+  const hasImg = D.rows.some(x => x.imgs.length);
   const head = ['التاريخ', 'رقم القيد']
     .concat(D.showBranch ? ['الفرع'] : [])
     .concat(isExp ? [] : ['الحساب'])
@@ -6116,10 +6446,10 @@ function trDetailHtml(D){
     + (D.showBranch ? '<td>' + escHtml(x.branch) + '</td>' : '')
     + (isExp ? '' : '<td>' + escHtml(x.acc) + '</td>')
     + (D.showShift ? '<td>' + (x.sh ? TR_SHIFT_LBL[x.sh] : '—') + '</td>' : '')
-    + '<td>' + escHtml(x.desc) + '</td><td>' + escHtml(x.cc || '—') + '</td>' + N(x.amount) + '</tr>').join('')
+    + '<td>' + escHtml(x.desc) + '</td><td>' + escHtml(x.cc || '—') + '</td>' + N(x.amount) + (hasImg ? '<td>' + printImgs(x.imgs) + '</td>' : '') + '</tr>').join('')
     || '<tr><td colspan="' + (head.length + 1) + '" class="empty">لا توجد حركات في هذه الفترة</td></tr>';
-  html += '<div class="tr-sec">القيود بالتفصيل</div><table><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '<th class="n">المبلغ</th></tr></thead><tbody>'
-    + body + '</tbody><tfoot><tr class="tot"><td colspan="' + head.length + '">الإجمالي</td>' + N(D.total) + '</tr></tfoot></table>';
+  html += '<div class="tr-sec">القيود بالتفصيل</div><table><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '<th class="n">المبلغ</th>' + (hasImg ? '<th>الصور</th>' : '') + '</tr></thead><tbody>'
+    + body + '</tbody><tfoot><tr class="tot"><td colspan="' + head.length + '">الإجمالي</td>' + N(D.total) + (hasImg ? '<td></td>' : '') + '</tr></tfoot></table>';
   return html;
 }
 
